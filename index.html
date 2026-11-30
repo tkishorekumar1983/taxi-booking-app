@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Taxi Booking App — Auto Booking</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- LOGIN VIEW -->
+  <div id="login-view" class="auth-wrapper">
+    <div class="auth-header">
+      <div class="brand-logo">
+        <div class="taxi-badge">
+          <span class="taxi-top">TAXI</span>
+          <span class="taxi-icon">🚖</span>
+        </div>
+        <span class="brand-title">Taxi Booking App</span>
+      </div>
+    </div>
+
+    <div class="auth-card">
+      <form id="login-form">
+        <div class="form-group">
+          <label for="login-username">Email / Username</label>
+          <input type="text" id="login-username" placeholder="Enter Email, User ID or Username" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" placeholder="Enter Password" required autocomplete="current-password" />
+        </div>
+        <div id="login-error" class="error-banner hidden">Invalid credentials. Try again.</div>
+        <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+      </form>
+      <div class="auth-footer-note">
+        <small>Default Demo Login: <b>admin</b> / <b>admin123</b> (or manage users inside Admin Panel)</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- APP SHELL VIEW -->
+  <div id="app-view" class="app-shell hidden">
+    <!-- Mobile Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- SIDEBAR -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-top">
+        <div class="sidebar-brand">
+          <div class="taxi-badge">
+            <span class="taxi-top">TAXI</span>
+            <span class="taxi-icon">🚖</span>
+          </div>
+          <div class="brand-text">
+            <div class="brand-name">Taxi Booking App</div>
+            <div class="brand-sub">Auto Booking</div>
+          </div>
+        </div>
+
+        <nav class="sidebar-nav">
+          <button class="nav-item active" data-page="dashboard">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            <span>Dashboard</span>
+          </button>
+          <button class="nav-item" data-page="queue">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            <span>Queue</span>
+          </button>
+          <button class="nav-item" data-page="add-booking">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+            <span>Add booking</span>
+          </button>
+          <button class="nav-item" data-page="donation">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+            <span>Donation</span>
+          </button>
+          <button class="nav-item" data-page="admin">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>Admin Control</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-bottom">
+        <button id="profile-trigger" class="user-card-mini" data-page="profile">
+          <div class="user-avatar-sm">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </div>
+          <div class="user-info-sm">
+            <div id="sidebar-user-name" class="u-name">Gajupaku Rambai</div>
+            <div id="sidebar-user-id" class="u-id">ID 12627526</div>
+          </div>
+        </button>
+
+        <button id="theme-toggle-btn" class="btn btn-outline btn-block">Light mode</button>
+        <button id="signout-btn" class="btn btn-danger-outline btn-block">Sign out</button>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT AREA -->
+    <div class="main-wrapper">
+      <!-- TOP BAR -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="menu-toggle" class="icon-btn" aria-label="Toggle Menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <h1 id="page-title" class="page-title">Dashboard</h1>
+        </div>
+
+        <div class="topbar-right">
+          <div class="quota-pill" id="quota-pill" title="Toggle Quota Status in Admin Panel">
+            <span class="status-dot"></span>
+            <span>Quota <strong id="topbar-quota-count">0</strong></span>
+            <span class="divider">|</span>
+            <span id="topbar-timer">--</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- PAGE CONTAINERS -->
+      <main class="content-area">
+
+        <!-- 1. DASHBOARD PAGE -->
+        <section id="page-dashboard" class="page-section">
+          <!-- Profile Summary Card -->
+          <div class="card profile-banner-card" onclick="navigateTo('profile')" style="cursor:pointer;">
+            <div class="profile-banner-top">
+              <div class="avatar-lg">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              </div>
+              <div class="profile-banner-details">
+                <h2 id="dash-user-name">Gajupaku Rambai</h2>
+                <div class="contact-row">
+                  <span class="contact-item">📞 <span id="dash-user-phone">919346000454</span></span>
+                  <span class="contact-item">✉️ <span id="dash-user-email">jooramya1993@gmail.com</span></span>
+                </div>
+              </div>
+            </div>
+            <div class="profile-address-row">
+              <span>📍</span>
+              <span id="dash-user-address">4-83/B, Ella samudram AAW, Vijapuram, VTC, Ella samudram, PO Alapakam,</span>
+            </div>
+          </div>
+
+          <!-- Live Status Header -->
+          <div class="section-header-row">
+            <h3>Live status</h3>
+            <button class="btn btn-primary btn-sm" onclick="navigateTo('add-booking')">+ Add booking</button>
+          </div>
+
+          <!-- Live Status Card -->
+          <div class="card status-board-card">
+            <div class="status-board-top">
+              <div>
+                <div class="micro-label">AVAILABLE TICKETS</div>
+                <div class="tickets-row">
+                  <span id="dash-avail-tickets" class="big-ticket-num">0</span>
+                  <span class="sub-muted">current day</span>
+                </div>
+              </div>
+              <div id="dash-quota-badge" class="badge-pill badge-closed">
+                🕒 Quota closed
+              </div>
+            </div>
+
+            <div class="metrics-grid">
+              <div class="metric-item">
+                <div class="micro-label">OPENS AT</div>
+                <div id="dash-opens-at" class="metric-val text-orange">09:03:00</div>
+              </div>
+              <div class="metric-item">
+                <div class="micro-label">OPENS IN</div>
+                <div id="dash-opens-in" class="metric-val text-orange">open</div>
+              </div>
+              <div class="metric-item">
+                <div class="micro-label">SLOT TIME</div>
+                <div id="dash-slot-time" class="metric-val">-</div>
+              </div>
+              <div class="metric-item">
+                <div class="micro-label">PENDING</div>
+                <div id="dash-pending" class="metric-val">0</div>
+              </div>
+              <div class="metric-item">
+                <div class="micro-label">SUCCESS</div>
+                <div id="dash-success" class="metric-val text-green">677</div>
+              </div>
+              <div class="metric-item">
+                <div class="micro-label">FAILED</div>
+                <div id="dash-failed" class="metric-val text-red">2879</div>
+              </div>
+              <div class="metric-item">
+                <div class="micro-label">RELEASED</div>
+                <div id="dash-released" class="metric-val">0</div>
+              </div>
+            </div>
+
+            <div class="chips-row">
+              <div class="info-chip">Donation <strong>₹10000 – ₹49999</strong></div>
+              <div class="info-chip">Darshan <strong>₹500 / person</strong></div>
+              <div class="info-chip">Pilgrims <strong>-</strong></div>
+              <div class="info-chip">Laddus <strong>0</strong></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. QUEUE PAGE -->
+        <section id="page-queue" class="page-section hidden">
+          <!-- Reuse Status Board -->
+          <div class="card status-board-card">
+            <div class="status-board-top">
+              <div>
+                <div class="micro-label">AVAILABLE TICKETS</div>
+                <div class="tickets-row">
+                  <span id="q-avail-tickets" class="big-ticket-num">0</span>
+                  <span class="sub-muted">current day</span>
+                </div>
+              </div>
+              <div id="q-quota-badge" class="badge-pill badge-closed">
+                🕒 Quota closed
+              </div>
+            </div>
+
+            <div class="metrics-grid">
+              <div class="metric-item">
+                <div class="micro-label">OPENS AT</div>
+                <div id="q-opens-at" class="metric-val text-orange">09:03:00</div>
+              </div>
+              <div class="metric-item">
+                <div class="micro-label">OPENS IN</div>
+                <div id="q-opens-in" class="metric-val text-orange">open</div>
+              </div>
+              <div class="metric-item">
+                <div class="micro-label">SLOT TIME</div>
+                <div id="q-slot-time" class="metric-val">-</div>
+              </div>
+              <div class="metric-item">
+                <div class="micro-label">PENDING</div>
+                <div id="q-pending" class="metric-val">0</div>
+              </div>
+              <div class="metric-item">
+                <div class="micro-label">SUCCESS</div>
+                <div id="q-success" class="metric-val text-green">677</div>
+              </div>
+              <div class="metric-item">
+                <div class="micro-label">FAILED</div>
+                <div id="q-failed" class="metric-val text-red">2879</div>
+              </div>
+              <div class="metric-item">
+                <div class="micro-label">RELEASED</div>
+                <div id="q-released" class="metric-val">0</div>
+              </div>
+            </div>
+
+            <div class="chips-row">
+              <div class="info-chip">Donation <strong>₹10000 – ₹49999</strong></div>
+              <div class="info-chip">Darshan <strong>₹500 / person</strong></div>
+              <div class="info-chip">Pilgrims <strong>-</strong></div>
+              <div class="info-chip">Laddus <strong>0</strong></div>
+            </div>
+          </div>
+
+          <!-- Queued Bookings Header -->
+          <div class="section-header-row">
+            <h3>Queued bookings</h3>
+            <div class="btn-group">
+              <button class="btn btn-primary btn-sm" onclick="navigateTo('add-booking')">+ Add booking</button>
+              <button class="btn btn-outline btn-sm" onclick="openClearModal()">Clear failed</button>
+            </div>
+          </div>
+
+          <!-- Queue List Container -->
+          <div id="queue-list-container">
+            <div class="card empty-state-card">
+              Queue is empty.
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. ADD BOOKING PAGE (3-STEP WIZARD) -->
+        <section id="page-add-booking" class="page-section hidden">
+          <!-- Stepper Header -->
+          <div class="stepper-bar">
+            <button type="button" class="step-pill active" id="step-tab-1" onclick="goToStep(1)">
+              <span class="step-num">1</span> Donation
+            </button>
+            <button type="button" class="step-pill" id="step-tab-2" onclick="validateAndGoStep2()">
+              <span class="step-num">2</span> Pilgrims
+            </button>
+            <button type="button" class="step-pill" id="step-tab-3" onclick="validateAndGoStep3()">
+              <span class="step-num">3</span> Review
+            </button>
+          </div>
+
+          <!-- STEP 1: DONATION -->
+          <div id="booking-step-1" class="card form-card">
+            <div class="form-group">
+              <label for="bk-label">Label</label>
+              <input type="text" id="bk-label" placeholder="e.g. Family group" />
+            </div>
+
+            <div class="form-group">
+              <label for="bk-amount">Donation Amount (₹) <span class="req">*</span></label>
+              <input type="number" id="bk-amount" placeholder="10000" min="10000" max="49999" />
+              <div id="bk-amount-err" class="field-error hidden">Enter a donation between ₹10000 and ₹49999</div>
+              <div class="field-hint text-orange">₹10000–₹49999</div>
+            </div>
+
+            <div class="form-group">
+              <label for="bk-arm-at">Arm at (optional)</label>
+              <input type="datetime-local" id="bk-arm-at" step="1" />
+              <div class="field-hint">
+                Leave blank to watch the quota and book whenever tickets appear, any time. Or set a time just before a known release (e.g. 08:59:00) for fast firing at that moment.
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="bk-mode">Booking mode</label>
+              <select id="bk-mode">
+                <option value="auto">Auto - fire at arm time</option>
+                <option value="manual">Manual - press Book now</option>
+              </select>
+              <div class="field-hint">
+                Manual: nothing fires on its own; press Book now on the queue card when you want to try.
+              </div>
+            </div>
+
+            <div class="form-actions-row">
+              <button type="button" class="btn btn-outline" onclick="resetBookingWizard()">Cancel</button>
+              <button type="button" class="btn btn-primary" onclick="validateAndGoStep2()">Next</button>
+            </div>
+          </div>
+
+          <!-- STEP 2: PILGRIMS -->
+          <div id="booking-step-2" class="hidden">
+            <div id="pilgrims-container"></div>
+
+            <div class="add-pilgrim-bar" id="add-pilgrim-wrapper">
+              <button type="button" class="btn btn-outline btn-sm" onclick="addPilgrimCard()">+ Add Pilgrim (Max 2)</button>
+            </div>
+
+            <div class="wizard-footer-bar">
+              <div class="sub-muted">Maximum 2 pilgrims</div>
+              <div class="btn-group">
+                <button type="button" class="btn btn-outline" onclick="goToStep(1)">Back</button>
+                <button type="button" class="btn btn-primary" onclick="validateAndGoStep3()">Next</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 3: REVIEW -->
+          <div id="booking-step-3" class="card form-card hidden">
+            <div class="table-responsive">
+              <table class="review-table">
+                <thead>
+                  <tr>
+                    <th>S.No</th>
+                    <th>Name</th>
+                    <th>Age</th>
+                    <th>Gender</th>
+                    <th>ID Number</th>
+                  </tr>
+                </thead>
+                <tbody id="review-pilgrims-tbody"></tbody>
+              </table>
+            </div>
+
+            <div class="fare-summary">
+              <div class="fare-row">
+                <span class="sub-muted">Donation</span>
+                <strong id="rev-donation">₹20000</strong>
+              </div>
+              <div class="fare-row">
+                <span class="sub-muted" id="rev-darshan-label">Darshan (₹500 × 2)</span>
+                <strong id="rev-darshan">₹1000</strong>
+              </div>
+              <div class="fare-row total-row">
+                <span class="sub-muted">Total</span>
+                <strong id="rev-total" class="total-amount">₹21000</strong>
+              </div>
+            </div>
+
+            <div class="form-actions-row">
+              <button type="button" class="btn btn-outline" onclick="goToStep(2)">Back</button>
+              <button type="button" class="btn btn-success" onclick="submitBookingToQueue()">Add to queue</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. DONATION PAGE -->
+        <section id="page-donation" class="page-section hidden">
+          <div class="card form-card">
+            <div class="trust-header">
+              <div class="trust-icon">💳</div>
+              <div>
+                <h3>Test donation</h3>
+                <div class="sub-muted">Sri Venkateswara Anna Prasadam Trust</div>
+              </div>
+            </div>
+
+            <form id="donation-form">
+              <div class="form-group">
+                <label for="don-amount">Amount (₹) <span class="req">*</span></label>
+                <input type="number" id="don-amount" value="1" min="1" required />
+              </div>
+
+              <div class="form-group">
+                <label for="don-pan">PAN <span class="req">*</span></label>
+                <input type="text" id="don-pan" value="ABCDE1234F" maxlength="10" style="text-transform:uppercase;" required />
+              </div>
+
+              <div class="form-group">
+                <label for="don-behalf">On behalf of (optional)</label>
+                <input type="text" id="don-behalf" placeholder="" />
+              </div>
+
+              <div class="form-group">
+                <label for="don-at">Donate at (optional)</label>
+                <input type="datetime-local" id="don-at" step="1" />
+                <div class="field-hint">Empty = donate immediately</div>
+              </div>
+
+              <div class="form-actions-row">
+                <button type="button" class="btn btn-outline" onclick="document.getElementById('donation-form').reset()">Cancel</button>
+                <button type="submit" class="btn btn-success">Queue donation</button>
+              </div>
+            </form>
+          </div>
+
+          <div id="donation-history-section" class="mt-4">
+            <h3 class="mb-2">Queued / Recent Donations</h3>
+            <div id="donation-list-container"></div>
+          </div>
+        </section>
+
+        <!-- 5. PROFILE PAGE -->
+        <section id="page-profile" class="page-section hidden">
+          <div class="card profile-banner-card">
+            <div class="profile-banner-top">
+              <div class="avatar-lg">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              </div>
+              <div class="profile-banner-details">
+                <h2 id="prof-header-name">Gajupaku Rambai</h2>
+                <div class="contact-row">
+                  <span class="contact-item">📞 <span id="prof-header-phone">919346000454</span></span>
+                  <span class="contact-item">✉️ <span id="prof-header-email">jooramya1993@gmail.com</span></span>
+                </div>
+              </div>
+            </div>
+            <div class="profile-address-row">
+              <span>📍</span>
+              <span id="prof-header-address">4-83/B, Ella samudram AAW, Vijapuram, VTC, Ella samudram, PO Alapakam,</span>
+            </div>
+          </div>
+
+          <div class="card detail-list-card">
+            <h4 class="detail-group-title">Identity</h4>
+            <div class="detail-row">
+              <span class="sub-muted">User ID</span>
+              <strong id="prof-id">12627526</strong>
+            </div>
+            <div class="detail-row">
+              <span class="sub-muted">Name</span>
+              <strong id="prof-name">Gajupaku Rambai</strong>
+            </div>
+            <div class="detail-row">
+              <span class="sub-muted">Gender</span>
+              <strong id="prof-gender">Female</strong>
+            </div>
+            <div class="detail-row">
+              <span class="sub-muted">Date of birth</span>
+              <strong id="prof-dob">1985-07-09</strong>
+            </div>
+            <div class="detail-row">
+              <span class="sub-muted">Age</span>
+              <strong id="prof-age">41</strong>
+            </div>
+          </div>
+
+          <div class="card detail-list-card">
+            <h4 class="detail-group-title">Contact & ID</h4>
+            <div class="detail-row">
+              <span class="sub-muted">Mobile</span>
+              <strong id="prof-mobile">919346000454</strong>
+            </div>
+            <div class="detail-row">
+              <span class="sub-muted">Email</span>
+              <strong id="prof-email">jooramya1993@gmail.com</strong>
+            </div>
+            <div class="detail-row">
+              <span class="sub-muted">Address</span>
+              <strong id="prof-address" style="text-align:right; max-width:65%;">4-83/B, Ella samudram AAW, Vijapuram, VTC, Ella samudram, PO Alapakam,</strong>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. ADMIN CONTROL PANEL PAGE -->
+        <section id="page-admin" class="page-section hidden">
+          <div class="card form-card">
+            <div class="section-header-row" style="margin-top:0;">
+              <h3>Admin Quota & Live Status Control</h3>
+              <span class="badge-pill badge-open">Live Sync</span>
+            </div>
+            <p class="sub-muted mb-3">Update live quota availability, slot timing, and counters reflected across Dashboard and Queue.</p>
+
+            <form id="admin-quota-form" class="admin-grid">
+              <div class="form-group">
+                <label>Quota Status</label>
+                <select id="adm-quota-status">
+                  <option value="closed">Quota closed</option>
+                  <option value="open">Quota open</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Available Tickets</label>
+                <input type="number" id="adm-avail-tickets" value="0" min="0" />
+              </div>
+              <div class="form-group">
+                <label>Opens At (HH:MM:SS)</label>
+                <input type="text" id="adm-opens-at" value="09:03:00" />
+              </div>
+              <div class="form-group">
+                <label>Opens In Text</label>
+                <input type="text" id="adm-opens-in" value="open" />
+              </div>
+              <div class="form-group">
+                <label>Slot Time</label>
+                <input type="text" id="adm-slot-time" value="-" />
+              </div>
+              <div class="form-group">
+                <label>Success Count</label>
+                <input type="number" id="adm-success" value="677" />
+              </div>
+              <div class="form-group">
+                <label>Failed Count</label>
+                <input type="number" id="adm-failed" value="2879" />
+              </div>
+              <div class="form-group">
+                <label>Released Count</label>
+                <input type="number" id="adm-released" value="0" />
+              </div>
+              <div class="form-actions-row" style="grid-column: 1 / -1;">
+                <button type="button" class="btn btn-outline" onclick="fireAllPendingNow()">⚡ Simulate Fire All Pending</button>
+                <button type="submit" class="btn btn-primary">Save Quota Settings</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- User Accounts & Profile Management -->
+          <div class="card form-card">
+            <div class="section-header-row" style="margin-top:0;">
+              <h3>User Accounts & Credentials</h3>
+              <button type="button" class="btn btn-primary btn-sm" onclick="openAddUserModal()">+ Add User</button>
+            </div>
+            <p class="sub-muted mb-3">Create or edit real login credentials (User ID / Email & Password) that work on the Sign-in screen.</p>
+
+            <div class="table-responsive">
+              <table class="review-table">
+                <thead>
+                  <tr>
+                    <th>User ID</th>
+                    <th>Name</th>
+                    <th>Email / Login</th>
+                    <th>Password</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-users-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast-bar" class="toast-bar hidden">Please fix the highlighted fields</div>
+
+  <!-- CLEAR FAILED MODAL -->
+  <div id="clear-modal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span class="modal-warn-icon">⚠️</span>
+        <h4>Please confirm</h4>
+      </div>
+      <p class="modal-body-text">
+        Remove all failed bookings from the queue? Completed bookings stay for the administrator.
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeClearModal()">Cancel</button>
+        <button type="button" class="btn btn-danger" onclick="confirmClearFailed()">Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADD / EDIT USER MODAL -->
+  <div id="user-modal" class="modal-overlay hidden">
+    <div class="modal-box modal-lg">
+      <div class="modal-header">
+        <h4 id="user-modal-title">Add / Edit User Account</h4>
+      </div>
+      <form id="user-account-form">
+        <div class="admin-grid">
+          <div class="form-group">
+            <label>User ID *</label>
+            <input type="text" id="u-form-id" required placeholder="e.g. 12627526" />
+          </div>
+          <div class="form-group">
+            <label>Full Name *</label>
+            <input type="text" id="u-form-name" required placeholder="e.g. Gajupaku Rambai" />
+          </div>
+          <div class="form-group">
+            <label>Email / Username *</label>
+            <input type="text" id="u-form-email" required placeholder="user@example.com" />
+          </div>
+          <div class="form-group">
+            <label>Password *</label>
+            <input type="text" id="u-form-password" required placeholder="Enter password" />
+          </div>
+          <div class="form-group">
+            <label>Mobile</label>
+            <input type="text" id="u-form-mobile" placeholder="919346000454" />
+          </div>
+          <div class="form-group">
+            <label>Gender</label>
+            <select id="u-form-gender">
+              <option value="Female">Female</option>
+              <option value="Male">Male</option>
+              <option value="Transgender">Transgender</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Date of Birth</label>
+            <input type="date" id="u-form-dob" value="1985-07-09" />
+          </div>
+          <div class="form-group">
+            <label>Age</label>
+            <input type="number" id="u-form-age" value="41" />
+          </div>
+          <div class="form-group" style="grid-column: 1 / -1;">
+            <label>Address</label>
+            <input type="text" id="u-form-address" placeholder="Full address" />
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" onclick="closeUserModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save User</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
