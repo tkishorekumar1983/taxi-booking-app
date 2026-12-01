@@ -1,21 +1,20 @@
-# Taxi Booking App — Auto Booking Portal
+# Taxi Booking App — Supabase-secured Authentication
 
-## How to Run (Mobile, Laptop, Desktop)
-1. Extract this ZIP archive into any folder.
-2. Double-click `index.html` to open directly in Chrome, Edge, Safari, or any mobile/desktop browser (no internet or server installation required).
-3. Or upload the folder to any static hosting (Netlify, Vercel, GitHub Pages, cPanel `public_html`) to access via a live web link across devices.
+## Supabase setup
+1. Create a Supabase project.
+2. Run `supabase/migrations/202612010001_secure_auth_profiles.sql` in the Supabase SQL Editor.
+3. Deploy `supabase/functions/admin-create-user/index.ts` as the `admin-create-user` Edge Function.
+4. Set Edge Function secrets: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`. Never expose the service-role key in browser code.
+5. Set the project URL and anon/publishable key in `supabase-config.js`.
+6. Create the first administrator through Supabase Authentication. Promote its profile using SQL Editor:
+   `UPDATE public.profiles SET role = 'admin' WHERE email = 'YOUR_ADMIN_EMAIL';`
+7. Sign in with that administrator email. Create additional accounts in Admin Control.
 
-## Default Login Credentials
-- **Email / Username:** `admin` (or `jooramya1993@gmail.com` or `12627526`)
-- **Password:** `admin123`
+## Security
+- Supabase Auth handles passwords; this app does not store or display passwords in localStorage.
+- Profile access is protected by Row Level Security.
+- Account creation and role changes run in a server-side Edge Function and require an authenticated administrator.
+- Never reuse the old demo password. Reset any credentials previously exposed in old deployments.
 
-## Features Included
-- **Authentication & User Management:** Sign in with real User ID, Email, or Username + Password. Add or edit multiple users in **Admin Control**.
-- **Dashboard & Live Status Board:** Real-time ticket counters (`AVAILABLE TICKETS`, `OPENS AT`, `OPENS IN`, `SLOT TIME`, `PENDING`, `SUCCESS`, `FAILED`, `RELEASED`) and `Quota open / closed` status.
-- **3-Step Add Booking Wizard:**
-  1. **Donation:** Amount validation (`₹10000–₹49999`), optional `Arm at` date-time trigger, `Auto - fire at arm time` or `Manual - press Book now`.
-  2. **Pilgrims (Max 2):** Real **Verhoeff Aadhaar checksum validation**, age, gender, and ID proof type.
-  3. **Review:** Automatic calculation of Donation + Darshan (`₹500 × pilgrims`) and `Add to queue`.
-- **Queue & Auto-Fire Engine:** Automatic background timer fires armed bookings at the exact scheduled second or when quota opens, plus `Clear failed` confirmation dialog.
-- **Donation Module:** Sri Venkateswara Anna Prasadam Trust donation queue with PAN validation.
-- **Dark / Light Theme & Responsive UI:** Works seamlessly on mobile phones, tablets, laptops, and desktops.
+## Existing app features
+The existing dashboard, booking wizard, queue, donation interface, and theme are retained. Booking and quota state remain browser-local in this release; they are not yet shared across users or protected as server-side booking records.
