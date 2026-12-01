@@ -36,9 +36,7 @@
         <div id="login-error" class="error-banner hidden">Invalid credentials. Try again.</div>
         <button type="submit" class="btn btn-primary btn-block">Sign in</button>
       </form>
-      <div class="auth-footer-note">
-        <small>Default Demo Login: <b>admin</b> / <b>admin123</b> (or manage users inside Admin Panel)</small>
-      </div>
+      <div class="auth-footer-note"><small>Sign in using the email and password issued by your administrator.</small></div>
     </div>
   </div>
 
@@ -554,10 +552,10 @@
           <!-- User Accounts & Profile Management -->
           <div class="card form-card">
             <div class="section-header-row" style="margin-top:0;">
-              <h3>User Accounts & Credentials</h3>
+              <h3>User Accounts & Roles</h3>
               <button type="button" class="btn btn-primary btn-sm" onclick="openAddUserModal()">+ Add User</button>
             </div>
-            <p class="sub-muted mb-3">Create or edit real login credentials (User ID / Email & Password) that work on the Sign-in screen.</p>
+            <p class="sub-muted mb-3">Create accounts securely through Supabase Auth and assign application roles.</p>
 
             <div class="table-responsive">
               <table class="review-table">
@@ -566,7 +564,7 @@
                     <th>User ID</th>
                     <th>Name</th>
                     <th>Email / Login</th>
-                    <th>Password</th>
+                    <th>Role</th>
                     <th>Action</th>
                   </tr>
                 </thead>
@@ -621,8 +619,8 @@
             <input type="text" id="u-form-email" required placeholder="user@example.com" />
           </div>
           <div class="form-group">
-            <label>Password *</label>
-            <input type="text" id="u-form-password" required placeholder="Enter password" />
+            <label>Temporary Password</label>
+            <input type="password" id="u-form-password" minlength="8" autocomplete="new-password" placeholder="Minimum 8 characters" />
           </div>
           <div class="form-group">
             <label>Mobile</label>
@@ -648,6 +646,10 @@
             <label>Address</label>
             <input type="text" id="u-form-address" placeholder="Full address" />
           </div>
+          <div class="form-group">
+            <label>Role</label>
+            <select id="u-form-role"><option value="user">User</option><option value="admin">Administrator</option></select>
+          </div>
         </div>
         <div class="modal-actions">
           <button type="button" class="btn btn-outline" onclick="closeUserModal()">Cancel</button>
@@ -657,6 +659,8 @@
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
