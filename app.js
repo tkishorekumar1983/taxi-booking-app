@@ -50,21 +50,6 @@ const STORAGE_KEYS = {
   THEME: 'tba_theme_v1'
 };
 
-const DEFAULT_USERS = [
-  {
-    id: '12627526',
-    name: 'Gajupaku Rambai',
-    email: 'jooramya1993@gmail.com',
-    username: 'admin',
-    password: 'admin123',
-    mobile: '919346000454',
-    gender: 'Female',
-    dob: '1985-07-09',
-    age: 41,
-    address: '4-83/B, Ella samudram AAW, Vijapuram, VTC, Ella samudram, PO Alapakam,'
-  }
-];
-
 const DEFAULT_QUOTA = {
   status: 'closed', // 'closed' | 'open'
   availableTickets: 0,
@@ -77,11 +62,13 @@ const DEFAULT_QUOTA = {
   released: 0
 };
 
-let users = JSON.parse(localStorage.getItem(STORAGE_KEYS.USERS)) || DEFAULT_USERS;
+let users = [];
 let quotaState = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUOTA)) || DEFAULT_QUOTA;
 let bookingQueue = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUEUE)) || [];
 let donationsList = JSON.parse(localStorage.getItem(STORAGE_KEYS.DONATIONS)) || [];
-let currentUser = JSON.parse(localStorage.getItem(STORAGE_KEYS.CURRENT_USER)) || null;
+let currentUser = null;
+let editingUserId = null;
+const supabaseClient = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
 
 // Wizard State
 let wizardPilgrims = [
@@ -89,58 +76,25 @@ let wizardPilgrims = [
 ];
 
 function saveAllState() {
-  localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(users));
   localStorage.setItem(STORAGE_KEYS.QUOTA, JSON.stringify(quotaState));
   localStorage.setItem(STORAGE_KEYS.QUEUE, JSON.stringify(bookingQueue));
   localStorage.setItem(STORAGE_KEYS.DONATIONS, JSON.stringify(donationsList));
-  if (currentUser) {
-    localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(currentUser));
-  } else {
-    localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
-  }
 }
 
 // ============================================================
 // INITIALIZATION & AUTHENTICATION
 // ============================================================
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   applySavedTheme();
-
-  if (currentUser) {
-    showAppShell();
+  document.getElementById('login-form').addEventListener('submit', handleLogin);
+  document.getElementById('signout-btn').addEventListener('click', handleSignOut);
+  const { data: { session } } = await supabaseClient.auth.getSession();
+  if (session) {
+    const loaded = await loadSignedInProfile(session.user);
+    if (loaded) showAppShell(); else showLoginScreen();
   } else {
     showLoginScreen();
   }
-
-  // Login Submit
-  document.getElementById('login-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const loginInput = document.getElementById('login-username').value.trim().toLowerCase();
-    const passInput = document.getElementById('login-password').value;
-
-    const matched = users.find(u =>
-      (u.email.toLowerCase() === loginInput ||
-       u.id.toLowerCase() === loginInput ||
-       (u.username && u.username.toLowerCase() === loginInput)) &&
-      u.password === passInput
-    );
-
-    if (matched) {
-      currentUser = matched;
-      saveAllState();
-      document.getElementById('login-error').classList.add('hidden');
-      showAppShell();
-    } else {
-      document.getElementById('login-error').classList.remove('hidden');
-    }
-  });
-
-  // Sign out
-  document.getElementById('signout-btn').addEventListener('click', () => {
-    currentUser = null;
-    saveAllState();
-    showLoginScreen();
-  });
 
   // Sidebar Navigation
   document.querySelectorAll('.nav-item, #profile-trigger').forEach(btn => {
@@ -210,52 +164,97 @@ document.addEventListener('DOMContentLoaded', () => {
     showToast('Quota settings updated!');
   });
 
-  // Admin User Form
-  document.getElementById('user-account-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const id = document.getElementById('u-form-id').value.trim();
-    const name = document.getElementById('u-form-name').value.trim();
-    const email = document.getElementById('u-form-email').value.trim();
-    const password = document.getElementById('u-form-password').value;
-    const mobile = document.getElementById('u-form-mobile').value.trim();
-    const gender = document.getElementById('u-form-gender').value;
-    const dob = document.getElementById('u-form-dob').value;
-    const age = Number(document.getElementById('u-form-age').value) || 30;
-    const address = document.getElementById('u-form-address').value.trim();
-
-    const existingIdx = users.findIndex(u => u.id === id);
-    const userObj = {
-      id,
-      name,
-      email,
-      username: email.split('@')[0],
-      password,
-      mobile,
-      gender,
-      dob,
-      age,
-      address
-    };
-
-    if (existingIdx >= 0) {
-      users[existingIdx] = userObj;
-    } else {
-      users.push(userObj);
-    }
-
-    if (currentUser && currentUser.id === id) {
-      currentUser = userObj;
-    }
-
-    saveAllState();
-    closeUserModal();
-    syncUI();
-    showToast('User account saved!');
-  });
+  // User accounts are created/updated through the protected Supabase Edge Function.
+  document.getElementById('user-account-form').addEventListener('submit', handleAdminUserSave);
 
   // Auto-arm background watcher (runs every second)
   setInterval(checkAutoArmBookings, 1000);
 });
+
+async function handleLogin(event) {
+  event.preventDefault();
+  const loginInput = document.getElementById('login-username').value.trim();
+  const password = document.getElementById('login-password').value;
+  const errorBox = document.getElementById('login-error');
+  if (!loginInput.includes('@')) {
+    errorBox.textContent = 'Please sign in using your registered email address.';
+    errorBox.classList.remove('hidden');
+    return;
+  }
+  const { data, error } = await supabaseClient.auth.signInWithPassword({ email: loginInput, password });
+  if (error || !data.user) {
+    errorBox.textContent = 'Sign-in failed. Check your email and password.';
+    errorBox.classList.remove('hidden');
+    return;
+  }
+  if (!await loadSignedInProfile(data.user)) {
+    await supabaseClient.auth.signOut();
+    errorBox.textContent = 'Your profile is not configured. Contact an administrator.';
+    errorBox.classList.remove('hidden');
+    return;
+  }
+  errorBox.classList.add('hidden');
+  showAppShell();
+}
+
+async function loadSignedInProfile(authUser) {
+  const { data, error } = await supabaseClient.from('profiles')
+    .select('id,user_id,full_name,email,role,mobile,gender,dob,age,address')
+    .eq('id', authUser.id).single();
+  if (error || !data) return false;
+  currentUser = {
+    id: data.user_id || authUser.id, authId: data.id,
+    name: data.full_name || authUser.email, email: data.email || authUser.email,
+    role: data.role, mobile: data.mobile || '', gender: data.gender || '',
+    dob: data.dob || '', age: data.age || '', address: data.address || ''
+  };
+  if (currentUser.role === 'admin') await loadAdminUsers();
+  return true;
+}
+
+async function loadAdminUsers() {
+  if (currentUser?.role !== 'admin') return;
+  const { data, error } = await supabaseClient.from('profiles')
+    .select('id,user_id,full_name,email,role,mobile,gender,dob,age,address')
+    .order('created_at', { ascending: false });
+  if (error) { showToast('Could not load user accounts.'); return; }
+  users = (data || []).map(p => ({
+    authId:p.id,id:p.user_id || p.id,name:p.full_name,email:p.email,role:p.role,
+    mobile:p.mobile,gender:p.gender,dob:p.dob,age:p.age,address:p.address
+  }));
+  renderAdminUsers();
+}
+
+async function handleSignOut() {
+  await supabaseClient.auth.signOut();
+  currentUser = null; users = [];
+  showLoginScreen();
+}
+
+async function handleAdminUserSave(event) {
+  event.preventDefault();
+  if (currentUser?.role !== 'admin') { showToast('Administrator access required.'); return; }
+  const payload = {
+    action: editingUserId ? 'update' : 'create', userId: editingUserId,
+    user_id:document.getElementById('u-form-id').value.trim(),
+    full_name:document.getElementById('u-form-name').value.trim(),
+    email:document.getElementById('u-form-email').value.trim(),
+    password:document.getElementById('u-form-password').value,
+    mobile:document.getElementById('u-form-mobile').value.trim(),
+    gender:document.getElementById('u-form-gender').value,
+    dob:document.getElementById('u-form-dob').value || null,
+    age:Number(document.getElementById('u-form-age').value) || null,
+    address:document.getElementById('u-form-address').value.trim(),
+    role:document.getElementById('u-form-role').value
+  };
+  if (!payload.email || (!editingUserId && !payload.password)) { showToast('Email and password are required for new accounts.'); return; }
+  const { data, error } = await supabaseClient.functions.invoke('admin-create-user', { body:payload });
+  if (error || data?.error) { showToast(data?.error || error?.message || 'Could not save account.'); return; }
+  closeUserModal();
+  editingUserId = null;
+  await loadAdminUsers();
+  showToast('User account saved.');
+}
 
 function showLoginScreen() {
   document.getElementById('login-view').classList.remove('hidden');
@@ -263,6 +262,7 @@ function showLoginScreen() {
 }
 
 function showAppShell() {
+  document.querySelectorAll('.nav-item[data-page="admin"]').forEach(el => el.classList.toggle('hidden', currentUser?.role !== 'admin'));
   document.getElementById('login-view').classList.add('hidden');
   document.getElementById('app-view').classList.remove('hidden');
   syncUI();
@@ -309,6 +309,7 @@ const PAGE_TITLES = {
 };
 
 function navigateTo(pageKey) {
+  if (pageKey === 'admin' && (!currentUser || currentUser.role !== 'admin')) { showToast('Administrator access required.'); pageKey = 'dashboard'; }
   document.querySelectorAll('.page-section').forEach(sec => sec.classList.add('hidden'));
   const target = document.getElementById('page-' + pageKey);
   if (target) target.classList.remove('hidden');
@@ -783,46 +784,49 @@ function renderDonations() {
 
 function renderAdminUsers() {
   const tbody = document.getElementById('admin-users-tbody');
-  if (!tbody) return;
-
+  if (!tbody || currentUser?.role !== 'admin') return;
   tbody.innerHTML = users.map(u => `
-    <tr>
-      <td><strong>${escapeHtml(u.id)}</strong></td>
-      <td>${escapeHtml(u.name)}</td>
-      <td>${escapeHtml(u.email)}</td>
-      <td><code>${escapeHtml(u.password)}</code></td>
-      <td>
-        <button class="btn btn-outline btn-sm" onclick="editUserModal('${u.id}')">Edit</button>
-      </td>
-    </tr>
+    <tr><td><strong>${escapeHtml(u.id)}</strong></td><td>${escapeHtml(u.name)}</td>
+    <td>${escapeHtml(u.email)}</td><td>${escapeHtml(u.role || 'user')}</td>
+    <td><button class="btn btn-outline btn-sm" onclick="editUserModal('${u.authId}')">Edit</button></td></tr>
   `).join('');
 }
 
 function openAddUserModal() {
+  if (currentUser?.role !== 'admin') return;
+  editingUserId = null;
   document.getElementById('user-modal-title').textContent = 'Add New User Account';
   document.getElementById('user-account-form').reset();
   document.getElementById('u-form-id').value = Math.floor(10000000 + Math.random() * 90000000).toString();
+  document.getElementById('u-form-password').required = true;
+  document.getElementById('u-form-password').placeholder = 'Minimum 8 characters';
   document.getElementById('user-modal').classList.remove('hidden');
 }
 
-function editUserModal(userId) {
-  const u = users.find(x => x.id === userId);
+function editUserModal(authId) {
+  if (currentUser?.role !== 'admin') return;
+  const u = users.find(x => x.authId === authId);
   if (!u) return;
+  editingUserId = authId;
   document.getElementById('user-modal-title').textContent = 'Edit User Account';
   document.getElementById('u-form-id').value = u.id;
-  document.getElementById('u-form-name').value = u.name;
-  document.getElementById('u-form-email').value = u.email;
-  document.getElementById('u-form-password').value = u.password;
+  document.getElementById('u-form-name').value = u.name || '';
+  document.getElementById('u-form-email').value = u.email || '';
+  document.getElementById('u-form-password').value = '';
+  document.getElementById('u-form-password').required = false;
+  document.getElementById('u-form-password').placeholder = 'Leave blank to keep password';
   document.getElementById('u-form-mobile').value = u.mobile || '';
   document.getElementById('u-form-gender').value = u.gender || 'Male';
-  document.getElementById('u-form-dob').value = u.dob || '1990-01-01';
-  document.getElementById('u-form-age').value = u.age || 35;
+  document.getElementById('u-form-dob').value = u.dob || '';
+  document.getElementById('u-form-age').value = u.age || '';
   document.getElementById('u-form-address').value = u.address || '';
+  document.getElementById('u-form-role').value = u.role || 'user';
   document.getElementById('user-modal').classList.remove('hidden');
 }
 
 function closeUserModal() {
   document.getElementById('user-modal').classList.add('hidden');
+  editingUserId = null;
 }
 
 // ============================================================
