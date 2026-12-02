@@ -271,33 +271,61 @@ async function handlePasswordUpdate(event) {
 }
 
 async function loadSignedInProfile(authUser) {
+  // Match the real profiles table schema: id, user_id, full_name, phone, email, role.
   const { data, error } = await supabaseClient.from('profiles')
-    .select('id,user_id,full_name,email,role,mobile,gender,dob,age,address')
-    .eq('id', authUser.id).single();
-  if (error || !data) return false;
+    .select('id,user_id,full_name,email,role,phone')
+    .eq('id', authUser.id).maybeSingle();
+
+  if (error || !data) {
+    console.error('Profile loading failed:', error);
+    return false;
+  }
+
   currentUser = {
-    id: data.user_id || authUser.id, authId: data.id,
-    name: data.full_name || authUser.email, email: data.email || authUser.email,
-    role: data.role, mobile: data.mobile || '', gender: data.gender || '',
-    dob: data.dob || '', age: data.age || '', address: data.address || ''
+    id: data.user_id || authUser.id,
+    authId: data.id,
+    name: data.full_name || authUser.email,
+    email: data.email || authUser.email,
+    role: data.role || 'user',
+    mobile: data.phone || '',
+    gender: '',
+    dob: '',
+    age: '',
+    address: ''
   };
+
   if (currentUser.role === 'admin') await loadAdminUsers();
   return true;
 }
 
 async function loadAdminUsers() {
   if (currentUser?.role !== 'admin') return;
+
+  // Do not request columns that are not present in the current profiles table.
   const { data, error } = await supabaseClient.from('profiles')
-    .select('id,user_id,full_name,email,role,mobile,gender,dob,age,address')
-    .order('created_at', { ascending: false });
-  if (error) { showToast('Could not load user accounts.'); return; }
+    .select('id,user_id,full_name,email,role,phone');
+
+  if (error) {
+    console.error('Admin users loading failed:', error);
+    showToast('Could not load user accounts.');
+    return;
+  }
+
   users = (data || []).map(p => ({
-    authId:p.id,id:p.user_id || p.id,name:p.full_name,email:p.email,role:p.role,
-    mobile:p.mobile,gender:p.gender,dob:p.dob,age:p.age,address:p.address
+    authId: p.id,
+    id: p.user_id || p.id,
+    name: p.full_name || '',
+    email: p.email || '',
+    role: p.role || 'user',
+    mobile: p.phone || '',
+    gender: '',
+    dob: '',
+    age: '',
+    address: ''
   }));
+
   renderAdminUsers();
 }
-
 async function handleSignOut() {
   await supabaseClient.auth.signOut();
   currentUser = null; users = [];
