@@ -19,7 +19,7 @@ Deno.serve(async req=>{
       if(typeof password!=="string"||password.length<8) return json({error:"Password must be at least 8 characters."},400);
       const {data,error}=await admin.auth.admin.createUser({email,password,email_confirm:true,user_metadata:{full_name,user_id}});
       if(error) return json({error:error.message},400);
-      const {error:saveErr}=await admin.from("profiles").upsert({id:data.user.id,user_id,full_name,email,role,mobile,gender,dob,age,address});
+      const {error:saveErr}=await admin.from("profiles").upsert({id:data.user.id,user_id,full_name,email,role,phone:mobile || null});
       if(saveErr){await admin.auth.admin.deleteUser(data.user.id);return json({error:saveErr.message},400);}
       return json({success:true,userId:data.user.id});
     }
@@ -28,7 +28,7 @@ Deno.serve(async req=>{
       if(password){if(password.length<8)return json({error:"Password must be at least 8 characters."},400);authUpdates.password=password;}
       const {error:authErr}=await admin.auth.admin.updateUserById(userId,authUpdates);
       if(authErr)return json({error:authErr.message},400);
-      const {error:saveErr}=await admin.from("profiles").update({user_id,full_name,email,role,mobile,gender,dob,age,address}).eq("id",userId);
+      const {error:saveErr}=await admin.from("profiles").update({user_id,full_name,email,role,phone:mobile || null}).eq("id",userId);
       if(saveErr)return json({error:saveErr.message},400);
       return json({success:true});
     }
