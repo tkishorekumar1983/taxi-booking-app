@@ -87,6 +87,18 @@ function saveAllState() {
 document.addEventListener('DOMContentLoaded', async () => {
   applySavedTheme();
   document.getElementById('login-form').addEventListener('submit', handleLogin);
+  document.getElementById('forgot-password-btn').addEventListener('click', handlePasswordResetRequest);
+  document.getElementById('password-recovery-form').addEventListener('submit', handlePasswordUpdate);
+  supabaseClient.auth.onAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') showPasswordRecovery();
+  });
+  const authError = new URLSearchParams(window.location.hash.slice(1)).get('error_code');
+  if (authError === 'otp_expired') {
+    const errorBox = document.getElementById('login-error');
+    errorBox.textContent = 'This password-reset link has expired or was already used. Request a new reset email and open the newest link.';
+    errorBox.classList.remove('hidden');
+    history.replaceState(null, document.title, window.location.pathname + window.location.search);
+  }
   document.getElementById('signout-btn').addEventListener('click', handleSignOut);
   const { data: { session } } = await supabaseClient.auth.getSession();
   if (session) {
@@ -195,6 +207,67 @@ async function handleLogin(event) {
   }
   errorBox.classList.add('hidden');
   showAppShell();
+}
+
+async function handlePasswordResetRequest() {
+  const email = document.getElementById('login-username').value.trim();
+  const errorBox = document.getElementById('login-error');
+  if (!email || !email.includes('@')) {
+    errorBox.textContent = 'Enter your registered email address first.';
+    errorBox.classList.remove('hidden');
+    return;
+  }
+  const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+    redirectTo: window.location.origin + '/'
+  });
+  if (error) {
+    errorBox.textContent = error.message;
+    errorBox.classList.remove('hidden');
+    return;
+  }
+  errorBox.textContent = 'If this email is registered, a password-reset link has been sent. Check your inbox and spam folder, then open the newest email.';
+  errorBox.classList.remove('hidden');
+}
+
+function showPasswordRecovery() {
+  document.getElementById('login-form').classList.add('hidden');
+  document.getElementById('password-recovery-view').classList.remove('hidden');
+  const footer = document.querySelector('.auth-footer-note');
+  if (footer) footer.classList.add('hidden');
+  const errorBox = document.getElementById('login-error');
+  if (errorBox) errorBox.classList.add('hidden');
+}
+
+async function handlePasswordUpdate(event) {
+  event.preventDefault();
+  const password = document.getElementById('new-password').value;
+  const confirm = document.getElementById('confirm-new-password').value;
+  const status = document.getElementById('password-recovery-status');
+  if (password.length < 8) {
+    status.textContent = 'Use a password with at least 8 characters.';
+    status.classList.remove('hidden');
+    return;
+  }
+  if (password !== confirm) {
+    status.textContent = 'The passwords do not match.';
+    status.classList.remove('hidden');
+    return;
+  }
+  const { error } = await supabaseClient.auth.updateUser({ password });
+  if (error) {
+    status.textContent = error.message;
+    status.classList.remove('hidden');
+    return;
+  }
+  status.textContent = 'Password updated successfully. Please sign in with your new password.';
+  status.classList.remove('hidden');
+  document.getElementById('password-recovery-form').classList.add('hidden');
+  await supabaseClient.auth.signOut();
+  document.getElementById('login-form').classList.remove('hidden');
+  const footer = document.querySelector('.auth-footer-note');
+  if (footer) footer.classList.remove('hidden');
+  document.getElementById('login-password').value = '';
+  document.getElementById('login-username').value = document.getElementById('login-username').value.trim();
 }
 
 async function loadSignedInProfile(authUser) {
