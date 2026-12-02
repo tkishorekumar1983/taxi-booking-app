@@ -35,7 +35,23 @@
         </div>
         <div id="login-error" class="error-banner hidden">Invalid credentials. Try again.</div>
         <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+        <button type="button" id="forgot-password-btn" class="btn btn-outline btn-block" style="margin-top:10px;">Forgot password?</button>
       </form>
+      <div id="password-recovery-view" class="hidden">
+        <form id="password-recovery-form">
+          <h3>Set a new password</h3>
+          <div class="form-group">
+            <label for="new-password">New password</label>
+            <input type="password" id="new-password" minlength="8" required autocomplete="new-password" placeholder="At least 8 characters" />
+          </div>
+          <div class="form-group">
+            <label for="confirm-new-password">Confirm new password</label>
+            <input type="password" id="confirm-new-password" minlength="8" required autocomplete="new-password" placeholder="Re-enter new password" />
+          </div>
+          <div id="password-recovery-status" class="error-banner hidden"></div>
+          <button type="submit" class="btn btn-primary btn-block">Update password</button>
+        </form>
+      </div>
       <div class="auth-footer-note"><small>Sign in using the email and password issued by your administrator.</small></div>
     </div>
   </div>
