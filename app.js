@@ -524,8 +524,8 @@ function validateAndGoStep2() {
 }
 
 function addPilgrimCard() {
-  if (wizardPilgrims.length >= 2) {
-    showToast('Maximum 2 pilgrims allowed');
+  if (wizardPilgrims.length >= 4) {
+    showToast('Maximum 4 pilgrims allowed');
     return;
   }
   wizardPilgrims.push({ name: '', age: '', gender: 'Male', idType: 'Aadhaar Card', idNumber: '' });
@@ -602,7 +602,7 @@ function renderPilgrimCards() {
     container.appendChild(card);
   });
 
-  document.getElementById('add-pilgrim-wrapper').classList.toggle('hidden', wizardPilgrims.length >= 2);
+  document.getElementById('add-pilgrim-wrapper').classList.toggle('hidden', wizardPilgrims.length >= 4);
 }
 
 function validateAndGoStep3() {
