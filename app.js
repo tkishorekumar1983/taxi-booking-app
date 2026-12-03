@@ -66,8 +66,41 @@ let users = [];
 let quotaState = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUOTA)) || DEFAULT_QUOTA;
 let bookingQueue = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUEUE)) || [];
 let donationsList = JSON.parse(localStorage.getItem(STORAGE_KEYS.DONATIONS)) || [];
+
+// One-time cleanup for earlier localStorage records that may contain full IDs/PANs.
+let localStoragePrivacyCleanup = false;
+bookingQueue = bookingQueue.map(b => ({
+  ...b,
+  // Prior local 'success' only reflected a simulated quota check, not TTD confirmation.
+  status: b.status === 'success' ? 'awaiting_portal' : b.status,
+  pilgrims: (b.pilgrims || []).map(p => {
+    if (p.idNumber && !String(p.idNumber).includes('•')) {
+      localStoragePrivacyCleanup = true;
+      return { ...p, idNumber: '••••' + String(p.idNumber).slice(-4) };
+    }
+    return p;
+  })
+}));
+donationsList = donationsList.map(d => {
+  if (d.status === 'Completed' || d.status === 'Scheduled') {
+    localStoragePrivacyCleanup = true;
+    d = { ...d, status: 'Prepared' };
+  }
+  if (d.pan) {
+    localStoragePrivacyCleanup = true;
+    const { pan, ...safeDonation } = d;
+    return { ...safeDonation, panLast4: String(pan).slice(-4) };
+  }
+  return d;
+});
+if (localStoragePrivacyCleanup) {
+  localStorage.setItem(STORAGE_KEYS.QUEUE, JSON.stringify(bookingQueue));
+  localStorage.setItem(STORAGE_KEYS.DONATIONS, JSON.stringify(donationsList));
+}
 let currentUser = null;
 let editingUserId = null;
+let bookingCustomers = [];
+let selectedCustomerId = '';
 const supabaseClient = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
 
 // Wizard State
@@ -76,9 +109,9 @@ let wizardPilgrims = [
 ];
 
 function saveAllState() {
+  // Only non-sensitive display preferences/notes remain browser-local.
+  // Customer, booking, pilgrim and donation records belong in owner-scoped Supabase tables.
   localStorage.setItem(STORAGE_KEYS.QUOTA, JSON.stringify(quotaState));
-  localStorage.setItem(STORAGE_KEYS.QUEUE, JSON.stringify(bookingQueue));
-  localStorage.setItem(STORAGE_KEYS.DONATIONS, JSON.stringify(donationsList));
 }
 
 // ============================================================
@@ -103,7 +136,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const { data: { session } } = await supabaseClient.auth.getSession();
   if (session) {
     const loaded = await loadSignedInProfile(session.user);
-    if (loaded) showAppShell(); else showLoginScreen();
+    if (loaded) { await loadBookingWorkspace(); showAppShell(); } else showLoginScreen();
   } else {
     showLoginScreen();
   }
@@ -128,35 +161,30 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Theme Toggle
   document.getElementById('theme-toggle-btn').addEventListener('click', toggleTheme);
 
-  // Donation Form
-  document.getElementById('donation-form').addEventListener('submit', (e) => {
+  // Donation Form — persist preparation metadata only; never process payment here.
+  document.getElementById('donation-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const amt = document.getElementById('don-amount').value;
+    const amt = Number(document.getElementById('don-amount').value);
     const pan = document.getElementById('don-pan').value.trim().toUpperCase();
-    const behalf = document.getElementById('don-behalf').value.trim();
     const donateAt = document.getElementById('don-at').value;
-
-    if (!amt || Number(amt) < 1) {
-      showToast('Enter valid donation amount');
-      return;
-    }
-    if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(pan)) {
-      showToast('Invalid PAN format (e.g. ABCDE1234F)');
-      return;
-    }
-
+    if (!amt || amt < 1) { showToast('Enter valid donation amount'); return; }
+    if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(pan)) { showToast('Invalid PAN format (e.g. ABCDE1234F)'); return; }
+    const { data, error } = await supabaseClient.from('booking_donations').insert({
+      owner_id: currentUser.authId,
+      amount: amt,
+      pan_last4: pan.slice(-4),
+      status: 'prepared',
+      scheduled_at: donateAt || null
+    }).select('id,amount,pan_last4,status,scheduled_at,created_at').single();
+    if (error || !data) { console.error('Donation preparation save failed:', error); showToast('Could not save donation details.'); return; }
     donationsList.unshift({
-      id: 'DON-' + Date.now().toString().slice(-6),
-      amount: Number(amt),
-      pan,
-      behalf: behalf || currentUser.name,
-      donateAt: donateAt || 'Immediate',
-      status: donateAt ? 'Scheduled' : 'Completed',
-      createdAt: new Date().toLocaleTimeString()
+      id: data.id, amount: Number(data.amount), panLast4: data.pan_last4,
+      behalf: document.getElementById('don-behalf').value.trim() || currentUser.name,
+      donateAt: data.scheduled_at || 'Immediate', status: 'Prepared',
+      createdAt: new Date(data.created_at).toLocaleString()
     });
-    saveAllState();
     renderDonations();
-    showToast('Donation queued successfully!');
+    showToast('Donation details saved. Complete payment on the official TTD portal.');
   });
 
   // Admin Quota Form
@@ -173,14 +201,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     saveAllState();
     syncUI();
-    showToast('Quota settings updated!');
+    showToast('Internal quota notes updated. These values are not live TTD data.');
   });
 
   // User accounts are created/updated through the protected Supabase Edge Function.
   document.getElementById('user-account-form').addEventListener('submit', handleAdminUserSave);
 
-  // Auto-arm background watcher (runs every second)
-  setInterval(checkAutoArmBookings, 1000);
+  // Booking preparation is user-initiated; this app does not auto-submit to TTD.
 });
 
 async function handleLogin(event) {
@@ -206,6 +233,7 @@ async function handleLogin(event) {
     return;
   }
   errorBox.classList.add('hidden');
+  await loadBookingWorkspace();
   showAppShell();
 }
 
@@ -452,7 +480,7 @@ function syncUI() {
   document.getElementById('prof-address').textContent = currentUser.address;
 
   // Quota & Live Metrics
-  const pendingCount = bookingQueue.filter(b => b.status === 'pending').length;
+  const pendingCount = bookingQueue.filter(b => ['pending', 'awaiting_portal'].includes(b.status)).length;
   quotaState.pending = pendingCount;
 
   const isOpen = quotaState.status === 'open';
@@ -706,46 +734,151 @@ function validateAndGoStep3() {
   goToStep(3);
 }
 
-function submitBookingToQueue() {
+async function submitBookingToQueue() {
+  if (!currentUser?.authId) { showToast('Please sign in again.'); return; }
   const label = document.getElementById('bk-label').value.trim() || wizardPilgrims[0].name;
   const donation = Number(document.getElementById('bk-amount').value);
-  const armAt = document.getElementById('bk-arm-at').value;
-  const mode = document.getElementById('bk-mode').value;
+  const operatingMode = document.getElementById('bk-operating-mode')?.value || 'personal';
+  const customerId = operatingMode === 'agency' ? (document.getElementById('bk-customer')?.value || '') : null;
+  if (operatingMode === 'agency' && !customerId) {
+    showToast('Select a customer for this agency booking.');
+    return;
+  }
   const darshanFee = wizardPilgrims.length * 500;
-
-  const newBooking = {
-    id: 'BK-' + Date.now().toString().slice(-6),
-    label,
-    donation,
-    darshanFee,
-    total: donation + darshanFee,
-    armAt,
-    mode,
-    pilgrims: JSON.parse(JSON.stringify(wizardPilgrims)),
-    status: 'pending',
-    createdAt: new Date().toLocaleTimeString()
+  const row = {
+    owner_id: currentUser.authId,
+    customer_id: customerId || null,
+    booking_label: label,
+    operating_mode: operatingMode,
+    donation_amount: donation,
+    darshan_fee: darshanFee,
+    total_amount: donation + darshanFee,
+    status: 'prepared'
   };
 
-  bookingQueue.unshift(newBooking);
-  saveAllState();
+  const { data: saved, error } = await supabaseClient.from('bookings').insert(row).select('id,created_at').single();
+  if (error || !saved) {
+    console.error('Booking save failed:', error);
+    showToast('Could not save booking. Confirm the Supabase migration has been applied.');
+    return;
+  }
+
+  const pilgrimRows = wizardPilgrims.map(p => ({
+    booking_id: saved.id,
+    full_name: p.name,
+    age: Number(p.age),
+    gender: p.gender,
+    id_type: p.idType,
+    id_last4: p.idNumber ? p.idNumber.slice(-4) : null
+  }));
+  const { error: pilgrimError } = await supabaseClient.from('booking_pilgrims').insert(pilgrimRows);
+  if (pilgrimError) {
+    console.error('Pilgrim save failed:', pilgrimError);
+    await supabaseClient.from('bookings').delete().eq('id', saved.id);
+    showToast('Booking could not save its pilgrim details. No partial booking was retained.');
+    return;
+  }
+
+  await loadBookingWorkspace();
   resetBookingWizard();
   navigateTo('queue');
-  showToast('Booking added to queue!');
+  showToast('Booking saved securely. Continue on the official TTD portal when ready.');
 }
-
 function resetBookingWizard() {
   document.getElementById('bk-label').value = '';
   document.getElementById('bk-amount').value = '';
   document.getElementById('bk-arm-at').value = '';
-  document.getElementById('bk-mode').value = 'auto';
+  document.getElementById('bk-mode').value = 'manual';
   wizardPilgrims = [{ name: '', age: '', gender: 'Male', idType: 'Aadhaar Card', idNumber: '' }];
   renderPilgrimCards();
   goToStep(1);
 }
 
 // ============================================================
-// QUEUE EXECUTION & AUTO-FIRE ENGINE
+// SUPABASE BOOKING WORKSPACE — CUSTOMER & BOOKING DATA
 // ============================================================
+async function loadBookingWorkspace() {
+  if (!currentUser?.authId) return;
+  const { data: donationRows, error: donationError } = await supabaseClient.from('booking_donations')
+    .select('id,amount,pan_last4,status,scheduled_at,created_at')
+    .order('created_at', { ascending: false });
+  if (donationError) console.error('Donation history load failed:', donationError);
+  donationsList = (donationRows || []).map(d => ({
+    id: d.id, amount: Number(d.amount), panLast4: d.pan_last4 || '',
+    behalf: currentUser.name, donateAt: d.scheduled_at || 'Immediate',
+    status: d.status === 'verified' ? 'Verified' : 'Prepared',
+    createdAt: new Date(d.created_at).toLocaleString()
+  }));
+  const [{ data: customerRows, error: customerError }, { data: bookingRows, error: bookingError }] = await Promise.all([
+    supabaseClient.from('booking_customers').select('id,full_name,phone,email').order('full_name'),
+    supabaseClient.from('bookings')
+      .select('id,booking_label,operating_mode,donation_amount,darshan_fee,total_amount,status,ttd_reference,created_at,customer_id,booking_pilgrims(id,full_name,age,gender,id_type,id_last4)')
+      .order('created_at', { ascending: false })
+  ]);
+  if (customerError) console.error('Customer load failed:', customerError);
+  if (bookingError) {
+    console.error('Booking load failed:', bookingError);
+    showToast('Booking database is not ready. Apply the dual booking migration in Supabase.');
+    return;
+  }
+  bookingCustomers = customerRows || [];
+  bookingQueue = (bookingRows || []).map(b => ({
+    id: b.id,
+    label: b.booking_label,
+    mode: b.operating_mode,
+    donation: Number(b.donation_amount),
+    darshanFee: Number(b.darshan_fee),
+    total: Number(b.total_amount),
+    status: ({ prepared: 'pending', awaiting_portal: 'awaiting_portal', reference_recorded: 'confirmation_recorded', verified: 'verified', cancelled: 'failed' })[b.status] || 'pending',
+    ttdReference: b.ttd_reference || '',
+    customerId: b.customer_id,
+    createdAt: new Date(b.created_at).toLocaleString(),
+    pilgrims: (b.booking_pilgrims || []).map(p => ({
+      name: p.full_name, age: p.age, gender: p.gender, idType: p.id_type,
+      idNumber: p.id_last4 ? '••••' + p.id_last4 : ''
+    }))
+  }));
+  renderCustomerOptions();
+  syncUI();
+}
+
+async function addBookingCustomer() {
+  if (!currentUser?.authId) return;
+  const name = document.getElementById('bk-new-customer-name')?.value.trim();
+  const phone = document.getElementById('bk-new-customer-phone')?.value.trim();
+  if (!name) { showToast('Enter the customer name.'); return; }
+  const { data, error } = await supabaseClient.from('booking_customers')
+    .insert({ owner_id: currentUser.authId, full_name: name, phone: phone || null })
+    .select('id,full_name,phone,email').single();
+  if (error || !data) { console.error(error); showToast('Could not save customer.'); return; }
+  bookingCustomers.push(data);
+  renderCustomerOptions();
+  const select = document.getElementById('bk-customer');
+  if (select) select.value = data.id;
+  document.getElementById('bk-new-customer-name').value = '';
+  document.getElementById('bk-new-customer-phone').value = '';
+  showToast('Customer saved.');
+}
+
+function renderCustomerOptions() {
+  const select = document.getElementById('bk-customer');
+  if (!select) return;
+  const previous = select.value || selectedCustomerId;
+  select.innerHTML = '<option value="">Select customer</option>' + bookingCustomers
+    .map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.full_name)}${c.phone ? ' — ' + escapeHtml(c.phone) : ''}</option>`).join('');
+  if (bookingCustomers.some(c => c.id === previous)) select.value = previous;
+}
+
+function toggleAgencyCustomerFields() {
+  const agency = document.getElementById('bk-operating-mode')?.value === 'agency';
+  document.getElementById('bk-customer-fields')?.classList.toggle('hidden', !agency);
+}
+
+// ============================================================
+// TTD PORTAL HANDOFF & BOOKING STATUS TRACKING
+// ============================================================
+const TTD_BOOKING_URL = 'https://tirupatibalaji.ap.gov.in/#/srivaniedonations';
+
 function renderQueueList() {
   const container = document.getElementById('queue-list-container');
   if (bookingQueue.length === 0) {
@@ -753,23 +886,33 @@ function renderQueueList() {
     return;
   }
 
+  const statusLabels = {
+    pending: 'Prepared',
+    awaiting_portal: 'Awaiting TTD portal',
+    confirmation_recorded: 'Reference recorded',
+    verified: 'Verified',
+    failed: 'Cancelled'
+  };
+
   container.innerHTML = bookingQueue.map(bk => {
-    const statusClass = bk.status === 'success' ? 'status-success' : (bk.status === 'failed' ? 'status-failed' : 'status-pending');
-    const pilgrimsHtml = bk.pilgrims.map((p, i) => `${i + 1}. <strong>${escapeHtml(p.name)}</strong> (${p.age}/${p.gender[0]}) — ${escapeHtml(p.idNumber)}`).join('<br/>');
+    const statusClass = ['confirmation_recorded','verified'].includes(bk.status) ? 'status-success' : (bk.status === 'failed' ? 'status-failed' : 'status-pending');
+    const pilgrimsHtml = (bk.pilgrims || []).map((p, i) => `${i + 1}. <strong>${escapeHtml(p.name)}</strong> (${escapeHtml(p.age)}/${escapeHtml((p.gender || '').slice(0,1))}) — ${escapeHtml(p.idNumber)}`).join('<br/>');
+    const label = statusLabels[bk.status] || bk.status;
 
     return `
       <div class="queue-item-card">
         <div class="queue-item-top">
           <div>
             <div class="queue-title">${escapeHtml(bk.label)} <span class="sub-muted">(${bk.id})</span></div>
-            <div class="queue-meta">Total: <strong>₹${bk.total}</strong> • Mode: <strong>${bk.mode.toUpperCase()}</strong> ${bk.armAt ? '• Arm: ' + bk.armAt.replace('T', ' ') : ''}</div>
+            <div class="queue-meta">Total estimate: <strong>₹${bk.total}</strong> • Pilgrims: <strong>${(bk.pilgrims || []).length}</strong></div>
+            ${bk.ttdReference ? `<div class="queue-meta">TTD reference: <strong>${escapeHtml(bk.ttdReference)}</strong></div>` : ''}
           </div>
-          <span class="status-tag ${statusClass}">${bk.status}</span>
+          <span class="status-tag ${statusClass}">${escapeHtml(label)}</span>
         </div>
         <div class="queue-pilgrim-list">${pilgrimsHtml}</div>
         <div class="queue-actions">
-          ${bk.status === 'pending' ? `<button class="btn btn-success btn-sm" onclick="fireSingleBooking('${bk.id}')">Book now</button>` : ''}
-          ${bk.status === 'pending' ? `<button class="btn btn-outline btn-sm" onclick="markBookingFailed('${bk.id}')">Simulate Fail</button>` : ''}
+          ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-success btn-sm" onclick="openTTDForBooking('${bk.id}')">Continue on TTD portal</button>` : ''}
+          ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-outline btn-sm" onclick="recordTTDReference('${bk.id}')">Record TTD reference</button>` : ''}
           <button class="btn btn-danger-outline btn-sm" onclick="deleteBooking('${bk.id}')">Remove</button>
         </div>
       </div>
@@ -777,68 +920,58 @@ function renderQueueList() {
   }).join('');
 }
 
-function fireSingleBooking(id) {
+function openTTDForBooking(id) {
   const bk = bookingQueue.find(b => b.id === id);
-  if (!bk || bk.status !== 'pending') return;
-
-  if (quotaState.status === 'open' && quotaState.availableTickets >= bk.pilgrims.length) {
-    bk.status = 'success';
-    quotaState.availableTickets -= bk.pilgrims.length;
-    quotaState.success += 1;
-    showToast(`Booking ${bk.label} CONFIRMED!`);
-  } else {
-    bk.status = 'failed';
-    quotaState.failed += 1;
-    showToast(`Booking ${bk.label} FAILED: Quota closed or insufficient tickets.`);
-  }
-  saveAllState();
+  if (!bk || !['pending','awaiting_portal'].includes(bk.status)) return;
+  bk.status = 'awaiting_portal';
+  supabaseClient.from('bookings').update({ status: 'awaiting_portal' }).eq('id', id).then(({error}) => { if (error) console.error('Booking status update failed:', error); });
   syncUI();
+  window.open(TTD_BOOKING_URL, '_blank', 'noopener,noreferrer');
+  showToast('TTD portal opened. Complete the booking and payment yourself.');
+}
+
+async function recordTTDReference(id) {
+  const bk = bookingQueue.find(b => b.id === id);
+  if (!bk || !['pending','awaiting_portal'].includes(bk.status)) return;
+  const reference = window.prompt('Enter the TTD booking / transaction reference shown after successful completion:');
+  if (!reference || !reference.trim()) return;
+  const cleanReference = reference.trim();
+  const { error } = await supabaseClient.from('bookings')
+    .update({ status: 'reference_recorded', ttd_reference: cleanReference }).eq('id', id);
+  if (error) { console.error('Reference save failed:', error); showToast('Could not save the reference. Try again.'); return; }
+  bk.ttdReference = cleanReference;
+  bk.status = 'confirmation_recorded';
+  bk.referenceRecordedAt = new Date().toISOString();
+  syncUI();
+  showToast('Reference recorded. Verify the booking on the official TTD portal.');
+}
+
+function fireSingleBooking(id) {
+  // Backward-compatible handler: it now opens the official portal instead of
+  // pretending that a local quota value can confirm a real TTD booking.
+  openTTDForBooking(id);
 }
 
 function markBookingFailed(id) {
   const bk = bookingQueue.find(b => b.id === id);
   if (!bk) return;
   bk.status = 'failed';
-  quotaState.failed += 1;
+  supabaseClient.from('bookings').update({ status: 'cancelled' }).eq('id', id).then(({error}) => { if (error) console.error('Booking cancellation failed:', error); });
   saveAllState();
   syncUI();
+  showToast('Booking preparation cancelled.');
 }
 
-function deleteBooking(id) {
+async function deleteBooking(id) {
+  const { error } = await supabaseClient.from('bookings').delete().eq('id', id);
+  if (error) { showToast('Could not remove booking.'); return; }
   bookingQueue = bookingQueue.filter(b => b.id !== id);
   saveAllState();
   syncUI();
 }
 
 function fireAllPendingNow() {
-  const pending = bookingQueue.filter(b => b.status === 'pending');
-  if (pending.length === 0) {
-    showToast('No pending bookings in queue.');
-    return;
-  }
-  pending.forEach(b => fireSingleBooking(b.id));
-}
-
-function checkAutoArmBookings() {
-  const now = new Date();
-  let changed = false;
-
-  bookingQueue.forEach(bk => {
-    if (bk.status === 'pending' && bk.mode === 'auto') {
-      if (bk.armAt) {
-        const armTime = new Date(bk.armAt);
-        if (now >= armTime) {
-          fireSingleBooking(bk.id);
-          changed = true;
-        }
-      } else if (quotaState.status === 'open' && quotaState.availableTickets >= bk.pilgrims.length) {
-        fireSingleBooking(bk.id);
-        changed = true;
-      }
-    }
-  });
-
-  if (changed) syncUI();
+  showToast('Open each prepared booking and complete it manually on the official TTD portal.');
 }
 
 // Clear Failed Modal
@@ -850,12 +983,16 @@ function closeClearModal() {
   document.getElementById('clear-modal').classList.add('hidden');
 }
 
-function confirmClearFailed() {
+async function confirmClearFailed() {
+  const cancelledIds = bookingQueue.filter(b => b.status === 'failed').map(b => b.id);
+  if (cancelledIds.length) {
+    const { error } = await supabaseClient.from('bookings').delete().in('id', cancelledIds);
+    if (error) { showToast('Could not clear cancelled bookings.'); return; }
+  }
   bookingQueue = bookingQueue.filter(b => b.status !== 'failed');
-  saveAllState();
   closeClearModal();
   syncUI();
-  showToast('Failed bookings cleared from queue.');
+  showToast('Cancelled bookings cleared.');
 }
 
 // ============================================================
@@ -875,9 +1012,9 @@ function renderDonations() {
       <div class="queue-item-top" style="margin-bottom:0;">
         <div>
           <div class="queue-title">₹${d.amount} — ${escapeHtml(d.behalf)}</div>
-          <div class="queue-meta">PAN: <strong>${escapeHtml(d.pan)}</strong> • Schedule: ${escapeHtml(d.donateAt)}</div>
+          <div class="queue-meta">PAN ending: <strong>${escapeHtml(d.panLast4 || '----')}</strong> • Schedule: ${escapeHtml(d.donateAt)}</div>
         </div>
-        <span class="status-tag status-success">${d.status}</span>
+        <span class="status-tag status-pending">${escapeHtml(d.status)}</span>
       </div>
     </div>
   `).join('');
