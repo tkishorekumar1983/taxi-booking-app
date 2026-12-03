@@ -117,7 +117,8 @@ create table if not exists public.booking_donations (
 
 -- Link the selected customer. The RLS policy below additionally verifies
 -- that the customer belongs to the same authenticated owner.
-do $$1begin
+do $$
+begin
   if not exists (
     select 1 from pg_constraint
     where conname = 'bookings_customer_id_fkey'
@@ -129,7 +130,7 @@ do $$1begin
       references public.booking_customers(id)
       on delete set null;
   end if;
-end $;
+end $$;
 
 create index if not exists booking_customers_owner_idx
   on public.booking_customers(owner_id);
