@@ -57,28 +57,53 @@ const DEFAULT_QUOTA = {
   opensIn: 'open',
   slotTime: '-',
   pending: 0,
-  success: 0,
-  failed: 0,
+  success: 677,
+  failed: 2879,
   released: 0
 };
 
 let users = [];
 let quotaState = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUOTA)) || DEFAULT_QUOTA;
-// One-time reset of simulated historical counters from older builds.
+// Reset historical counters once: older builds populated these with simulated, non-TTD metrics.
 if (localStorage.getItem('tba_metrics_reset_v2') !== '1') {
   quotaState.success = 0;
   quotaState.failed = 0;
+  localStorage.setItem(STORAGE_KEYS.QUOTA, JSON.stringify(quotaState));
   localStorage.setItem('tba_metrics_reset_v2', '1');
 }
 let bookingQueue = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUEUE)) || [];
 let donationsList = JSON.parse(localStorage.getItem(STORAGE_KEYS.DONATIONS)) || [];
 
-// Legacy browser-only queue/donation records are not authoritative and may contain
-// full identity/PAN values from older builds. Remove them; current records load from Supabase.
-localStorage.removeItem(STORAGE_KEYS.QUEUE);
-localStorage.removeItem(STORAGE_KEYS.DONATIONS);
-bookingQueue = [];
-donationsList = [];
+// One-time cleanup for earlier localStorage records that may contain full IDs/PANs.
+let localStoragePrivacyCleanup = false;
+bookingQueue = bookingQueue.map(b => ({
+  ...b,
+  // Prior local 'success' only reflected a simulated quota check, not TTD confirmation.
+  status: b.status === 'success' ? 'awaiting_portal' : b.status,
+  pilgrims: (b.pilgrims || []).map(p => {
+    if (p.idNumber && !String(p.idNumber).includes('•')) {
+      localStoragePrivacyCleanup = true;
+      return { ...p, idNumber: '••••' + String(p.idNumber).slice(-4) };
+    }
+    return p;
+  })
+}));
+donationsList = donationsList.map(d => {
+  if (d.status === 'Completed' || d.status === 'Scheduled') {
+    localStoragePrivacyCleanup = true;
+    d = { ...d, status: 'Prepared' };
+  }
+  if (d.pan) {
+    localStoragePrivacyCleanup = true;
+    const { pan, ...safeDonation } = d;
+    return { ...safeDonation, panLast4: String(pan).slice(-4) };
+  }
+  return d;
+});
+if (localStoragePrivacyCleanup) {
+  localStorage.setItem(STORAGE_KEYS.QUEUE, JSON.stringify(bookingQueue));
+  localStorage.setItem(STORAGE_KEYS.DONATIONS, JSON.stringify(donationsList));
+}
 let currentUser = null;
 let editingUserId = null;
 let bookingCustomers = [];
@@ -485,9 +510,10 @@ function syncUI() {
     document.getElementById(`${prefix}-opens-in`).textContent = quotaState.opensIn;
     document.getElementById(`${prefix}-slot-time`).textContent = quotaState.slotTime;
     document.getElementById(`${prefix}-pending`).textContent = pendingCount;
-    document.getElementById(`${prefix}-success`).textContent = quotaState.success;
-    document.getElementById(`${prefix}-failed`).textContent = quotaState.failed;
-    document.getElementById(`${prefix}-released`).textContent = quotaState.released;
+    // TTD does not provide a connected live feed; never display manually entered counters as real results.
+    document.getElementById(`${prefix}-success`).textContent = '—';
+    document.getElementById(`${prefix}-failed`).textContent = '—';
+    document.getElementById(`${prefix}-released`).textContent = '—';
   });
 
   // Sync Admin inputs
@@ -605,7 +631,7 @@ function renderPilgrimCards() {
 
       <div class="form-group" style="margin-bottom:0;">
         <label>ID Proof Number</label>
-        <input type="text" id="p-id-${idx}" value="${p.idNumber ? '••••' + String(p.idNumber).slice(-4) : ''}" placeholder="${p.idType === 'Aadhaar Card' ? '12-digit Aadhaar number' : 'Enter ID number'}" oninput="updatePilgrimField(${idx}, 'idNumber', this.value)" />
+        <input type="text" id="p-id-${idx}" value="${escapeHtml(p.idNumber)}" placeholder="${p.idType === 'Aadhaar Card' ? '12-digit Aadhaar number' : 'Enter ID number'}" oninput="updatePilgrimField(${idx}, 'idNumber', this.value)" />
         <div id="p-id-err-${idx}" class="field-error hidden">Invalid Aadhaar Card number</div>
       </div>
     `;
@@ -728,6 +754,11 @@ async function submitBookingToQueue() {
   }
   const darshanFee = wizardPilgrims.length * 500;
   const row = {
+    // Keep legacy required columns populated while the database supports
+    // both the original schema and the new owner/customer booking model.
+    user_id: currentUser.authId,
+    label,
+    booking_mode: 'manual',
     owner_id: currentUser.authId,
     customer_id: customerId || null,
     booking_label: label,
@@ -741,7 +772,7 @@ async function submitBookingToQueue() {
   const { data: saved, error } = await supabaseClient.from('bookings').insert(row).select('id,created_at').single();
   if (error || !saved) {
     console.error('Booking save failed:', error);
-    showToast('Could not save booking. Confirm the Supabase migration has been applied.');
+    showToast(`Could not save booking: ${error?.message || 'Unknown database error'}`);
     return;
   }
 
