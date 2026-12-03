@@ -924,6 +924,7 @@ function renderQueueList() {
         </div>
         <div class="queue-pilgrim-list">${pilgrimsHtml}</div>
         <div class="queue-actions">
+          ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-success btn-sm" onclick="openTTDForBooking('${bk.id}')">Copy pilgrim details</button>` : ''}
           ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-success btn-sm" onclick="openTTDForBooking('${bk.id}')">Continue on TTD portal</button>` : ''}
           ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-outline btn-sm" onclick="recordTTDReference('${bk.id}')">Record TTD reference</button>` : ''}
           <button class="btn btn-danger-outline btn-sm" onclick="deleteBooking('${bk.id}')">Remove</button>
@@ -933,6 +934,25 @@ function renderQueueList() {
   }).join('');
 }
 
+async function copyTTDPilgrimDetails(id) {
+  const bk = bookingQueue.find(b => b.id === id);
+  if (!bk) return;
+  const text = (bk.pilgrims || []).map((p, i) => [
+    'Pilgrim ' + (i + 1),
+    'Name: ' + (p.name || ''),
+    'Age: ' + (p.age || ''),
+    'Gender: ' + (p.gender || ''),
+    'ID proof type: ' + (p.idType || ''),
+    'ID proof number: enter manually on TTD (not stored in this app)'
+  ].join('\n')).join('\n\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('Pilgrim details copied. Paste the non-sensitive fields into TTD; enter each full ID number manually.');
+  } catch (error) {
+    console.error('Clipboard copy failed:', error);
+    showToast('Clipboard access blocked. Please copy the visible details manually.');
+  }
+}
 function openTTDForBooking(id) {
   const bk = bookingQueue.find(b => b.id === id);
   if (!bk || !['pending','awaiting_portal'].includes(bk.status)) return;
