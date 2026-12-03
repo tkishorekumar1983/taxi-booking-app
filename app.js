@@ -64,6 +64,13 @@ const DEFAULT_QUOTA = {
 
 let users = [];
 let quotaState = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUOTA)) || DEFAULT_QUOTA;
+// Reset historical counters once: older builds populated these with simulated, non-TTD metrics.
+if (localStorage.getItem('tba_metrics_reset_v2') !== '1') {
+  quotaState.success = 0;
+  quotaState.failed = 0;
+  localStorage.setItem(STORAGE_KEYS.QUOTA, JSON.stringify(quotaState));
+  localStorage.setItem('tba_metrics_reset_v2', '1');
+}
 let bookingQueue = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUEUE)) || [];
 let donationsList = JSON.parse(localStorage.getItem(STORAGE_KEYS.DONATIONS)) || [];
 
