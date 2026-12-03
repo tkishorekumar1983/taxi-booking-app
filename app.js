@@ -503,9 +503,10 @@ function syncUI() {
     document.getElementById(`${prefix}-opens-in`).textContent = quotaState.opensIn;
     document.getElementById(`${prefix}-slot-time`).textContent = quotaState.slotTime;
     document.getElementById(`${prefix}-pending`).textContent = pendingCount;
-    document.getElementById(`${prefix}-success`).textContent = quotaState.success;
-    document.getElementById(`${prefix}-failed`).textContent = quotaState.failed;
-    document.getElementById(`${prefix}-released`).textContent = quotaState.released;
+    // TTD does not provide a connected live feed; never display manually entered counters as real results.
+    document.getElementById(`${prefix}-success`).textContent = '—';
+    document.getElementById(`${prefix}-failed`).textContent = '—';
+    document.getElementById(`${prefix}-released`).textContent = '—';
   });
 
   // Sync Admin inputs
