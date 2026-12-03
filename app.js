@@ -829,7 +829,7 @@ async function loadBookingWorkspace() {
     donation: Number(b.donation_amount),
     darshanFee: Number(b.darshan_fee),
     total: Number(b.total_amount),
-    status: ({ prepared: 'pending', awaiting_portal: 'awaiting_portal', reference_recorded: 'confirmation_recorded', verified: 'confirmation_recorded', cancelled: 'failed' })[b.status] || 'pending',
+    status: ({ prepared: 'pending', awaiting_portal: 'awaiting_portal', reference_recorded: 'confirmation_recorded', verified: 'verified', cancelled: 'failed' })[b.status] || 'pending',
     ttdReference: b.ttd_reference || '',
     customerId: b.customer_id,
     createdAt: new Date(b.created_at).toLocaleString(),
@@ -890,11 +890,12 @@ function renderQueueList() {
     pending: 'Prepared',
     awaiting_portal: 'Awaiting TTD portal',
     confirmation_recorded: 'Reference recorded',
+    verified: 'Verified',
     failed: 'Cancelled'
   };
 
   container.innerHTML = bookingQueue.map(bk => {
-    const statusClass = bk.status === 'confirmation_recorded' ? 'status-success' : (bk.status === 'failed' ? 'status-failed' : 'status-pending');
+    const statusClass = ['confirmation_recorded','verified'].includes(bk.status) ? 'status-success' : (bk.status === 'failed' ? 'status-failed' : 'status-pending');
     const pilgrimsHtml = (bk.pilgrims || []).map((p, i) => `${i + 1}. <strong>${escapeHtml(p.name)}</strong> (${escapeHtml(p.age)}/${escapeHtml((p.gender || '').slice(0,1))}) — ${escapeHtml(p.idNumber)}`).join('<br/>');
     const label = statusLabels[bk.status] || bk.status;
 
@@ -929,16 +930,18 @@ function openTTDForBooking(id) {
   showToast('TTD portal opened. Complete the booking and payment yourself.');
 }
 
-function recordTTDReference(id) {
+async function recordTTDReference(id) {
   const bk = bookingQueue.find(b => b.id === id);
   if (!bk || !['pending','awaiting_portal'].includes(bk.status)) return;
   const reference = window.prompt('Enter the TTD booking / transaction reference shown after successful completion:');
   if (!reference || !reference.trim()) return;
-  bk.ttdReference = reference.trim();
+  const cleanReference = reference.trim();
+  const { error } = await supabaseClient.from('bookings')
+    .update({ status: 'reference_recorded', ttd_reference: cleanReference }).eq('id', id);
+  if (error) { console.error('Reference save failed:', error); showToast('Could not save the reference. Try again.'); return; }
+  bk.ttdReference = cleanReference;
   bk.status = 'confirmation_recorded';
-  supabaseClient.from('bookings').update({ status: 'reference_recorded', ttd_reference: bk.ttdReference }).eq('id', id).then(({error}) => { if (error) console.error('Reference save failed:', error); });
   bk.referenceRecordedAt = new Date().toISOString();
-  saveAllState();
   syncUI();
   showToast('Reference recorded. Verify the booking on the official TTD portal.');
 }
