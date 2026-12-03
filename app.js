@@ -179,8 +179,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // User accounts are created/updated through the protected Supabase Edge Function.
   document.getElementById('user-account-form').addEventListener('submit', handleAdminUserSave);
 
-  // Auto-arm background watcher (runs every second)
-  setInterval(checkAutoArmBookings, 1000);
+  // Booking preparation is user-initiated; this app does not auto-submit to TTD.
 });
 
 async function handleLogin(event) {
@@ -723,7 +722,8 @@ function submitBookingToQueue() {
     mode,
     pilgrims: JSON.parse(JSON.stringify(wizardPilgrims)),
     status: 'pending',
-    createdAt: new Date().toLocaleTimeString()
+    ttdReference: '',
+    createdAt: new Date().toLocaleString()
   };
 
   bookingQueue.unshift(newBooking);
@@ -744,8 +744,10 @@ function resetBookingWizard() {
 }
 
 // ============================================================
-// QUEUE EXECUTION & AUTO-FIRE ENGINE
+// TTD PORTAL HANDOFF & BOOKING STATUS TRACKING
 // ============================================================
+const TTD_BOOKING_URL = 'https://tirupatibalaji.ap.gov.in/#/srivaniedonations';
+
 function renderQueueList() {
   const container = document.getElementById('queue-list-container');
   if (bookingQueue.length === 0) {
@@ -753,23 +755,32 @@ function renderQueueList() {
     return;
   }
 
+  const statusLabels = {
+    pending: 'Prepared',
+    awaiting_portal: 'Awaiting TTD portal',
+    confirmation_recorded: 'Reference recorded',
+    failed: 'Cancelled'
+  };
+
   container.innerHTML = bookingQueue.map(bk => {
-    const statusClass = bk.status === 'success' ? 'status-success' : (bk.status === 'failed' ? 'status-failed' : 'status-pending');
-    const pilgrimsHtml = bk.pilgrims.map((p, i) => `${i + 1}. <strong>${escapeHtml(p.name)}</strong> (${p.age}/${p.gender[0]}) — ${escapeHtml(p.idNumber)}`).join('<br/>');
+    const statusClass = bk.status === 'confirmation_recorded' ? 'status-success' : (bk.status === 'failed' ? 'status-failed' : 'status-pending');
+    const pilgrimsHtml = (bk.pilgrims || []).map((p, i) => `${i + 1}. <strong>${escapeHtml(p.name)}</strong> (${escapeHtml(p.age)}/${escapeHtml((p.gender || '').slice(0,1))}) — ${escapeHtml(p.idNumber)}`).join('<br/>');
+    const label = statusLabels[bk.status] || bk.status;
 
     return `
       <div class="queue-item-card">
         <div class="queue-item-top">
           <div>
             <div class="queue-title">${escapeHtml(bk.label)} <span class="sub-muted">(${bk.id})</span></div>
-            <div class="queue-meta">Total: <strong>₹${bk.total}</strong> • Mode: <strong>${bk.mode.toUpperCase()}</strong> ${bk.armAt ? '• Arm: ' + bk.armAt.replace('T', ' ') : ''}</div>
+            <div class="queue-meta">Total estimate: <strong>₹${bk.total}</strong> • Pilgrims: <strong>${(bk.pilgrims || []).length}</strong></div>
+            ${bk.ttdReference ? `<div class="queue-meta">TTD reference: <strong>${escapeHtml(bk.ttdReference)}</strong></div>` : ''}
           </div>
-          <span class="status-tag ${statusClass}">${bk.status}</span>
+          <span class="status-tag ${statusClass}">${escapeHtml(label)}</span>
         </div>
         <div class="queue-pilgrim-list">${pilgrimsHtml}</div>
         <div class="queue-actions">
-          ${bk.status === 'pending' ? `<button class="btn btn-success btn-sm" onclick="fireSingleBooking('${bk.id}')">Book now</button>` : ''}
-          ${bk.status === 'pending' ? `<button class="btn btn-outline btn-sm" onclick="markBookingFailed('${bk.id}')">Simulate Fail</button>` : ''}
+          ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-success btn-sm" onclick="openTTDForBooking('${bk.id}')">Continue on TTD portal</button>` : ''}
+          ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-outline btn-sm" onclick="recordTTDReference('${bk.id}')">Record TTD reference</button>` : ''}
           <button class="btn btn-danger-outline btn-sm" onclick="deleteBooking('${bk.id}')">Remove</button>
         </div>
       </div>
@@ -777,31 +788,42 @@ function renderQueueList() {
   }).join('');
 }
 
-function fireSingleBooking(id) {
+function openTTDForBooking(id) {
   const bk = bookingQueue.find(b => b.id === id);
-  if (!bk || bk.status !== 'pending') return;
-
-  if (quotaState.status === 'open' && quotaState.availableTickets >= bk.pilgrims.length) {
-    bk.status = 'success';
-    quotaState.availableTickets -= bk.pilgrims.length;
-    quotaState.success += 1;
-    showToast(`Booking ${bk.label} CONFIRMED!`);
-  } else {
-    bk.status = 'failed';
-    quotaState.failed += 1;
-    showToast(`Booking ${bk.label} FAILED: Quota closed or insufficient tickets.`);
-  }
+  if (!bk || !['pending','awaiting_portal'].includes(bk.status)) return;
+  bk.status = 'awaiting_portal';
   saveAllState();
   syncUI();
+  window.open(TTD_BOOKING_URL, '_blank', 'noopener,noreferrer');
+  showToast('TTD portal opened. Complete the booking and payment yourself.');
+}
+
+function recordTTDReference(id) {
+  const bk = bookingQueue.find(b => b.id === id);
+  if (!bk || !['pending','awaiting_portal'].includes(bk.status)) return;
+  const reference = window.prompt('Enter the TTD booking / transaction reference shown after successful completion:');
+  if (!reference || !reference.trim()) return;
+  bk.ttdReference = reference.trim();
+  bk.status = 'confirmation_recorded';
+  bk.referenceRecordedAt = new Date().toISOString();
+  saveAllState();
+  syncUI();
+  showToast('Reference recorded. Verify the booking on the official TTD portal.');
+}
+
+function fireSingleBooking(id) {
+  // Backward-compatible handler: it now opens the official portal instead of
+  // pretending that a local quota value can confirm a real TTD booking.
+  openTTDForBooking(id);
 }
 
 function markBookingFailed(id) {
   const bk = bookingQueue.find(b => b.id === id);
   if (!bk) return;
   bk.status = 'failed';
-  quotaState.failed += 1;
   saveAllState();
   syncUI();
+  showToast('Booking preparation cancelled.');
 }
 
 function deleteBooking(id) {
@@ -811,34 +833,7 @@ function deleteBooking(id) {
 }
 
 function fireAllPendingNow() {
-  const pending = bookingQueue.filter(b => b.status === 'pending');
-  if (pending.length === 0) {
-    showToast('No pending bookings in queue.');
-    return;
-  }
-  pending.forEach(b => fireSingleBooking(b.id));
-}
-
-function checkAutoArmBookings() {
-  const now = new Date();
-  let changed = false;
-
-  bookingQueue.forEach(bk => {
-    if (bk.status === 'pending' && bk.mode === 'auto') {
-      if (bk.armAt) {
-        const armTime = new Date(bk.armAt);
-        if (now >= armTime) {
-          fireSingleBooking(bk.id);
-          changed = true;
-        }
-      } else if (quotaState.status === 'open' && quotaState.availableTickets >= bk.pilgrims.length) {
-        fireSingleBooking(bk.id);
-        changed = true;
-      }
-    }
-  });
-
-  if (changed) syncUI();
+  showToast('Open each prepared booking and complete it manually on the official TTD portal.');
 }
 
 // Clear Failed Modal
