@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Taxi Booking App — Auto Booking</title>
+  <title>Taxi Booking App — Booking Assistant</title>
   <link rel="stylesheet" href="style.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -71,7 +71,7 @@
           </div>
           <div class="brand-text">
             <div class="brand-name">Taxi Booking App</div>
-            <div class="brand-sub">Auto Booking</div>
+            <div class="brand-sub">Booking Assistant</div>
           </div>
         </div>
 
@@ -316,6 +316,31 @@
               <label for="bk-label">Label</label>
               <input type="text" id="bk-label" placeholder="e.g. Family group" />
             </div>
+            <div class="form-group">
+              <label for="bk-operating-mode">Booking type</label>
+              <select id="bk-operating-mode" onchange="toggleAgencyCustomerFields()">
+                <option value="personal">Personal / Family</option>
+                <option value="agency">Agency / Multiple Customers</option>
+              </select>
+              <div class="field-hint">Choose whether this booking is for your own family or a customer you manage.</div>
+            </div>
+            <div id="bk-customer-fields" class="form-group hidden">
+              <label for="bk-customer">Customer</label>
+              <select id="bk-customer">
+                <option value="">Select customer</option>
+              </select>
+              <div class="admin-grid" style="margin-top:10px;">
+                <div class="form-group">
+                  <label for="bk-new-customer-name">Add customer name</label>
+                  <input type="text" id="bk-new-customer-name" placeholder="Customer full name" />
+                </div>
+                <div class="form-group">
+                  <label for="bk-new-customer-phone">Mobile (optional)</label>
+                  <input type="tel" id="bk-new-customer-phone" placeholder="Customer mobile" />
+                </div>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" onclick="addBookingCustomer()">+ Save customer</button>
+            </div>
 
             <div class="form-group">
               <label for="bk-amount">Donation Amount (₹) <span class="req">*</span></label>
@@ -325,21 +350,20 @@
             </div>
 
             <div class="form-group">
-              <label for="bk-arm-at">Arm at (optional)</label>
+              <label for="bk-arm-at">Reminder time (optional)</label>
               <input type="datetime-local" id="bk-arm-at" step="1" />
               <div class="field-hint">
-                Leave blank to watch the quota and book whenever tickets appear, any time. Or set a time just before a known release (e.g. 08:59:00) for fast firing at that moment.
+                Optional reminder for when you want to return to this prepared booking. The app will not monitor or submit bookings automatically.
               </div>
             </div>
 
             <div class="form-group">
               <label for="bk-mode">Booking mode</label>
               <select id="bk-mode">
-                <option value="auto">Auto - fire at arm time</option>
-                <option value="manual">Manual - press Book now</option>
+                <option value="manual">Manual — continue on official TTD portal</option>
               </select>
               <div class="field-hint">
-                Manual: nothing fires on its own; press Book now on the queue card when you want to try.
+                You will review the details and complete booking and payment yourself on the official TTD portal.
               </div>
             </div>
 
@@ -517,10 +541,10 @@
         <section id="page-admin" class="page-section hidden">
           <div class="card form-card">
             <div class="section-header-row" style="margin-top:0;">
-              <h3>Admin Quota & Live Status Control</h3>
-              <span class="badge-pill badge-open">Live Sync</span>
+              <h3>Quota Notes & Booking Status</h3>
+              <span class="badge-pill badge-closed">Manual / unverified</span>
             </div>
-            <p class="sub-muted mb-3">Update live quota availability, slot timing, and counters reflected across Dashboard and Queue.</p>
+            <p class="sub-muted mb-3">These are internal notes only. They are not connected to live TTD availability and cannot confirm a booking.</p>
 
             <form id="admin-quota-form" class="admin-grid">
               <div class="form-group">
@@ -547,11 +571,11 @@
                 <input type="text" id="adm-slot-time" value="-" />
               </div>
               <div class="form-group">
-                <label>Success Count</label>
+                <label>Reference Count</label>
                 <input type="number" id="adm-success" value="677" />
               </div>
               <div class="form-group">
-                <label>Failed Count</label>
+                <label>Cancelled Count</label>
                 <input type="number" id="adm-failed" value="2879" />
               </div>
               <div class="form-group">
@@ -559,7 +583,7 @@
                 <input type="number" id="adm-released" value="0" />
               </div>
               <div class="form-actions-row" style="grid-column: 1 / -1;">
-                <button type="button" class="btn btn-outline" onclick="fireAllPendingNow()">⚡ Simulate Fire All Pending</button>
+                <button type="button" class="btn btn-outline" onclick="fireAllPendingNow()">Open booking guidance</button>
                 <button type="submit" class="btn btn-primary">Save Quota Settings</button>
               </div>
             </form>
