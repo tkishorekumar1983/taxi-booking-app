@@ -99,6 +99,8 @@ if (localStoragePrivacyCleanup) {
 }
 let currentUser = null;
 let editingUserId = null;
+let bookingCustomers = [];
+let selectedCustomerId = '';
 const supabaseClient = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
 
 // Wizard State
@@ -134,7 +136,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const { data: { session } } = await supabaseClient.auth.getSession();
   if (session) {
     const loaded = await loadSignedInProfile(session.user);
-    if (loaded) showAppShell(); else showLoginScreen();
+    if (loaded) { await loadBookingWorkspace(); showAppShell(); } else showLoginScreen();
   } else {
     showLoginScreen();
   }
@@ -236,6 +238,7 @@ async function handleLogin(event) {
     return;
   }
   errorBox.classList.add('hidden');
+  await loadBookingWorkspace();
   showAppShell();
 }
 
@@ -736,34 +739,56 @@ function validateAndGoStep3() {
   goToStep(3);
 }
 
-function submitBookingToQueue() {
+async function submitBookingToQueue() {
+  if (!currentUser?.authId) { showToast('Please sign in again.'); return; }
   const label = document.getElementById('bk-label').value.trim() || wizardPilgrims[0].name;
   const donation = Number(document.getElementById('bk-amount').value);
-  const armAt = document.getElementById('bk-arm-at').value;
-  const mode = document.getElementById('bk-mode').value;
+  const operatingMode = document.getElementById('bk-operating-mode')?.value || 'personal';
+  const customerId = operatingMode === 'agency' ? (document.getElementById('bk-customer')?.value || '') : null;
+  if (operatingMode === 'agency' && !customerId) {
+    showToast('Select a customer for this agency booking.');
+    return;
+  }
   const darshanFee = wizardPilgrims.length * 500;
-
-  const newBooking = {
-    id: 'BK-' + Date.now().toString().slice(-6),
-    label,
-    donation,
-    darshanFee,
-    total: donation + darshanFee,
-    armAt,
-    mode,
-    pilgrims: JSON.parse(JSON.stringify(wizardPilgrims)),
-    status: 'pending',
-    ttdReference: '',
-    createdAt: new Date().toLocaleString()
+  const row = {
+    owner_id: currentUser.authId,
+    customer_id: customerId || null,
+    booking_label: label,
+    operating_mode: operatingMode,
+    donation_amount: donation,
+    darshan_fee: darshanFee,
+    total_amount: donation + darshanFee,
+    status: 'prepared'
   };
 
-  bookingQueue.unshift(newBooking);
-  saveAllState();
+  const { data: saved, error } = await supabaseClient.from('bookings').insert(row).select('id,created_at').single();
+  if (error || !saved) {
+    console.error('Booking save failed:', error);
+    showToast('Could not save booking. Confirm the Supabase migration has been applied.');
+    return;
+  }
+
+  const pilgrimRows = wizardPilgrims.map(p => ({
+    booking_id: saved.id,
+    full_name: p.name,
+    age: Number(p.age),
+    gender: p.gender,
+    id_type: p.idType,
+    id_last4: p.idNumber ? p.idNumber.slice(-4) : null
+  }));
+  const { error: pilgrimError } = await supabaseClient.from('booking_pilgrims').insert(pilgrimRows);
+  if (pilgrimError) {
+    console.error('Pilgrim save failed:', pilgrimError);
+    await supabaseClient.from('bookings').delete().eq('id', saved.id);
+    showToast('Booking could not save its pilgrim details. No partial booking was retained.');
+    return;
+  }
+
+  await loadBookingWorkspace();
   resetBookingWizard();
   navigateTo('queue');
-  showToast('Booking added to queue!');
+  showToast('Booking saved securely. Continue on the official TTD portal when ready.');
 }
-
 function resetBookingWizard() {
   document.getElementById('bk-label').value = '';
   document.getElementById('bk-amount').value = '';
@@ -772,6 +797,76 @@ function resetBookingWizard() {
   wizardPilgrims = [{ name: '', age: '', gender: 'Male', idType: 'Aadhaar Card', idNumber: '' }];
   renderPilgrimCards();
   goToStep(1);
+}
+
+// ============================================================
+// SUPABASE BOOKING WORKSPACE — CUSTOMER & BOOKING DATA
+// ============================================================
+async function loadBookingWorkspace() {
+  if (!currentUser?.authId) return;
+  const [{ data: customerRows, error: customerError }, { data: bookingRows, error: bookingError }] = await Promise.all([
+    supabaseClient.from('booking_customers').select('id,full_name,phone,email').order('full_name'),
+    supabaseClient.from('bookings')
+      .select('id,booking_label,operating_mode,donation_amount,darshan_fee,total_amount,status,ttd_reference,created_at,customer_id,booking_pilgrims(id,full_name,age,gender,id_type,id_last4)')
+      .order('created_at', { ascending: false })
+  ]);
+  if (customerError) console.error('Customer load failed:', customerError);
+  if (bookingError) {
+    console.error('Booking load failed:', bookingError);
+    showToast('Booking database is not ready. Apply the dual booking migration in Supabase.');
+    return;
+  }
+  bookingCustomers = customerRows || [];
+  bookingQueue = (bookingRows || []).map(b => ({
+    id: b.id,
+    label: b.booking_label,
+    mode: b.operating_mode,
+    donation: Number(b.donation_amount),
+    darshanFee: Number(b.darshan_fee),
+    total: Number(b.total_amount),
+    status: ({ prepared: 'pending', awaiting_portal: 'awaiting_portal', reference_recorded: 'confirmation_recorded', verified: 'confirmation_recorded', cancelled: 'failed' })[b.status] || 'pending',
+    ttdReference: b.ttd_reference || '',
+    customerId: b.customer_id,
+    createdAt: new Date(b.created_at).toLocaleString(),
+    pilgrims: (b.booking_pilgrims || []).map(p => ({
+      name: p.full_name, age: p.age, gender: p.gender, idType: p.id_type,
+      idNumber: p.id_last4 ? '••••' + p.id_last4 : ''
+    }))
+  }));
+  renderCustomerOptions();
+  syncUI();
+}
+
+async function addBookingCustomer() {
+  if (!currentUser?.authId) return;
+  const name = document.getElementById('bk-new-customer-name')?.value.trim();
+  const phone = document.getElementById('bk-new-customer-phone')?.value.trim();
+  if (!name) { showToast('Enter the customer name.'); return; }
+  const { data, error } = await supabaseClient.from('booking_customers')
+    .insert({ owner_id: currentUser.authId, full_name: name, phone: phone || null })
+    .select('id,full_name,phone,email').single();
+  if (error || !data) { console.error(error); showToast('Could not save customer.'); return; }
+  bookingCustomers.push(data);
+  renderCustomerOptions();
+  const select = document.getElementById('bk-customer');
+  if (select) select.value = data.id;
+  document.getElementById('bk-new-customer-name').value = '';
+  document.getElementById('bk-new-customer-phone').value = '';
+  showToast('Customer saved.');
+}
+
+function renderCustomerOptions() {
+  const select = document.getElementById('bk-customer');
+  if (!select) return;
+  const previous = select.value || selectedCustomerId;
+  select.innerHTML = '<option value="">Select customer</option>' + bookingCustomers
+    .map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.full_name)}${c.phone ? ' — ' + escapeHtml(c.phone) : ''}</option>`).join('');
+  if (bookingCustomers.some(c => c.id === previous)) select.value = previous;
+}
+
+function toggleAgencyCustomerFields() {
+  const agency = document.getElementById('bk-operating-mode')?.value === 'agency';
+  document.getElementById('bk-customer-fields')?.classList.toggle('hidden', !agency);
 }
 
 // ============================================================
@@ -823,7 +918,7 @@ function openTTDForBooking(id) {
   const bk = bookingQueue.find(b => b.id === id);
   if (!bk || !['pending','awaiting_portal'].includes(bk.status)) return;
   bk.status = 'awaiting_portal';
-  saveAllState();
+  supabaseClient.from('bookings').update({ status: 'awaiting_portal' }).eq('id', id).then(({error}) => { if (error) console.error('Booking status update failed:', error); });
   syncUI();
   window.open(TTD_BOOKING_URL, '_blank', 'noopener,noreferrer');
   showToast('TTD portal opened. Complete the booking and payment yourself.');
@@ -836,6 +931,7 @@ function recordTTDReference(id) {
   if (!reference || !reference.trim()) return;
   bk.ttdReference = reference.trim();
   bk.status = 'confirmation_recorded';
+  supabaseClient.from('bookings').update({ status: 'reference_recorded', ttd_reference: bk.ttdReference }).eq('id', id).then(({error}) => { if (error) console.error('Reference save failed:', error); });
   bk.referenceRecordedAt = new Date().toISOString();
   saveAllState();
   syncUI();
@@ -852,12 +948,15 @@ function markBookingFailed(id) {
   const bk = bookingQueue.find(b => b.id === id);
   if (!bk) return;
   bk.status = 'failed';
+  supabaseClient.from('bookings').update({ status: 'cancelled' }).eq('id', id).then(({error}) => { if (error) console.error('Booking cancellation failed:', error); });
   saveAllState();
   syncUI();
   showToast('Booking preparation cancelled.');
 }
 
-function deleteBooking(id) {
+async function deleteBooking(id) {
+  const { error } = await supabaseClient.from('bookings').delete().eq('id', id);
+  if (error) { showToast('Could not remove booking.'); return; }
   bookingQueue = bookingQueue.filter(b => b.id !== id);
   saveAllState();
   syncUI();
