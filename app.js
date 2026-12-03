@@ -151,12 +151,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       pan,
       behalf: behalf || currentUser.name,
       donateAt: donateAt || 'Immediate',
-      status: donateAt ? 'Scheduled' : 'Completed',
+      status: donateAt ? 'Planned' : 'Prepared',
       createdAt: new Date().toLocaleTimeString()
     });
     saveAllState();
     renderDonations();
-    showToast('Donation queued successfully!');
+    showToast('Donation details saved. Complete payment on the official TTD portal.');
   });
 
   // Admin Quota Form
@@ -173,7 +173,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     saveAllState();
     syncUI();
-    showToast('Quota settings updated!');
+    showToast('Internal quota notes updated. These values are not live TTD data.');
   });
 
   // User accounts are created/updated through the protected Supabase Edge Function.
@@ -451,7 +451,7 @@ function syncUI() {
   document.getElementById('prof-address').textContent = currentUser.address;
 
   // Quota & Live Metrics
-  const pendingCount = bookingQueue.filter(b => b.status === 'pending').length;
+  const pendingCount = bookingQueue.filter(b => ['pending', 'awaiting_portal'].includes(b.status)).length;
   quotaState.pending = pendingCount;
 
   const isOpen = quotaState.status === 'open';
@@ -872,7 +872,7 @@ function renderDonations() {
           <div class="queue-title">₹${d.amount} — ${escapeHtml(d.behalf)}</div>
           <div class="queue-meta">PAN: <strong>${escapeHtml(d.pan)}</strong> • Schedule: ${escapeHtml(d.donateAt)}</div>
         </div>
-        <span class="status-tag status-success">${d.status}</span>
+        <span class="status-tag status-pending">${escapeHtml(d.status)}</span>
       </div>
     </div>
   `).join('');
