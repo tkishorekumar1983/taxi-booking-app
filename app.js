@@ -109,9 +109,9 @@ let wizardPilgrims = [
 ];
 
 function saveAllState() {
+  // Only non-sensitive display preferences/notes remain browser-local.
+  // Customer, booking, pilgrim and donation records belong in owner-scoped Supabase tables.
   localStorage.setItem(STORAGE_KEYS.QUOTA, JSON.stringify(quotaState));
-  localStorage.setItem(STORAGE_KEYS.QUEUE, JSON.stringify(bookingQueue));
-  localStorage.setItem(STORAGE_KEYS.DONATIONS, JSON.stringify(donationsList));
 }
 
 // ============================================================
@@ -161,33 +161,28 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Theme Toggle
   document.getElementById('theme-toggle-btn').addEventListener('click', toggleTheme);
 
-  // Donation Form
-  document.getElementById('donation-form').addEventListener('submit', (e) => {
+  // Donation Form — persist preparation metadata only; never process payment here.
+  document.getElementById('donation-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const amt = document.getElementById('don-amount').value;
+    const amt = Number(document.getElementById('don-amount').value);
     const pan = document.getElementById('don-pan').value.trim().toUpperCase();
-    const behalf = document.getElementById('don-behalf').value.trim();
     const donateAt = document.getElementById('don-at').value;
-
-    if (!amt || Number(amt) < 1) {
-      showToast('Enter valid donation amount');
-      return;
-    }
-    if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(pan)) {
-      showToast('Invalid PAN format (e.g. ABCDE1234F)');
-      return;
-    }
-
+    if (!amt || amt < 1) { showToast('Enter valid donation amount'); return; }
+    if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(pan)) { showToast('Invalid PAN format (e.g. ABCDE1234F)'); return; }
+    const { data, error } = await supabaseClient.from('booking_donations').insert({
+      owner_id: currentUser.authId,
+      amount: amt,
+      pan_last4: pan.slice(-4),
+      status: 'prepared',
+      scheduled_at: donateAt || null
+    }).select('id,amount,pan_last4,status,scheduled_at,created_at').single();
+    if (error || !data) { console.error('Donation preparation save failed:', error); showToast('Could not save donation details.'); return; }
     donationsList.unshift({
-      id: 'DON-' + Date.now().toString().slice(-6),
-      amount: Number(amt),
-      panLast4: pan.slice(-4),
-      behalf: behalf || currentUser.name,
-      donateAt: donateAt || 'Immediate',
-      status: donateAt ? 'Planned' : 'Prepared',
-      createdAt: new Date().toLocaleTimeString()
+      id: data.id, amount: Number(data.amount), panLast4: data.pan_last4,
+      behalf: document.getElementById('don-behalf').value.trim() || currentUser.name,
+      donateAt: data.scheduled_at || 'Immediate', status: 'Prepared',
+      createdAt: new Date(data.created_at).toLocaleString()
     });
-    saveAllState();
     renderDonations();
     showToast('Donation details saved. Complete payment on the official TTD portal.');
   });
@@ -804,6 +799,16 @@ function resetBookingWizard() {
 // ============================================================
 async function loadBookingWorkspace() {
   if (!currentUser?.authId) return;
+  const { data: donationRows, error: donationError } = await supabaseClient.from('booking_donations')
+    .select('id,amount,pan_last4,status,scheduled_at,created_at')
+    .order('created_at', { ascending: false });
+  if (donationError) console.error('Donation history load failed:', donationError);
+  donationsList = (donationRows || []).map(d => ({
+    id: d.id, amount: Number(d.amount), panLast4: d.pan_last4 || '',
+    behalf: currentUser.name, donateAt: d.scheduled_at || 'Immediate',
+    status: d.status === 'verified' ? 'Verified' : 'Prepared',
+    createdAt: new Date(d.created_at).toLocaleString()
+  }));
   const [{ data: customerRows, error: customerError }, { data: bookingRows, error: bookingError }] = await Promise.all([
     supabaseClient.from('booking_customers').select('id,full_name,phone,email').order('full_name'),
     supabaseClient.from('bookings')
