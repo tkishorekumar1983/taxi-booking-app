@@ -66,6 +66,31 @@ let users = [];
 let quotaState = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUOTA)) || DEFAULT_QUOTA;
 let bookingQueue = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUEUE)) || [];
 let donationsList = JSON.parse(localStorage.getItem(STORAGE_KEYS.DONATIONS)) || [];
+
+// One-time cleanup for earlier localStorage records that may contain full IDs/PANs.
+let localStoragePrivacyCleanup = false;
+bookingQueue = bookingQueue.map(b => ({
+  ...b,
+  pilgrims: (b.pilgrims || []).map(p => {
+    if (p.idNumber && !String(p.idNumber).includes('•')) {
+      localStoragePrivacyCleanup = true;
+      return { ...p, idNumber: '••••' + String(p.idNumber).slice(-4) };
+    }
+    return p;
+  })
+}));
+donationsList = donationsList.map(d => {
+  if (d.pan) {
+    localStoragePrivacyCleanup = true;
+    const { pan, ...safeDonation } = d;
+    return { ...safeDonation, panLast4: String(pan).slice(-4) };
+  }
+  return d;
+});
+if (localStoragePrivacyCleanup) {
+  localStorage.setItem(STORAGE_KEYS.QUEUE, JSON.stringify(bookingQueue));
+  localStorage.setItem(STORAGE_KEYS.DONATIONS, JSON.stringify(donationsList));
+}
 let currentUser = null;
 let editingUserId = null;
 const supabaseClient = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
