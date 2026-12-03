@@ -924,7 +924,7 @@ function renderQueueList() {
         </div>
         <div class="queue-pilgrim-list">${pilgrimsHtml}</div>
         <div class="queue-actions">
-          ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-success btn-sm" onclick="copyTTDPilgrimDetails('${bk.id}')">Copy pilgrim details</button>` : ''}
+          ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-success btn-sm" onclick="prepareTTDEntry('${bk.id}')">Copy pilgrim details</button>` : ''}
           ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-success btn-sm" onclick="openTTDForBooking('${bk.id}')">Continue on TTD portal</button>` : ''}
           ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-outline btn-sm" onclick="recordTTDReference('${bk.id}')">Record TTD reference</button>` : ''}
           <button class="btn btn-danger-outline btn-sm" onclick="deleteBooking('${bk.id}')">Remove</button>
@@ -934,25 +934,46 @@ function renderQueueList() {
   }).join('');
 }
 
-async function copyTTDPilgrimDetails(id) {
+function prepareTTDEntry(id) {
   const bk = bookingQueue.find(b => b.id === id);
   if (!bk) return;
-  const text = (bk.pilgrims || []).map((p, i) => [
-    'Pilgrim ' + (i + 1),
-    'Name: ' + (p.name || ''),
-    'Age: ' + (p.age || ''),
-    'Gender: ' + (p.gender || ''),
-    'ID proof type: ' + (p.idType || ''),
-    'ID proof number: enter manually on TTD (not stored in this app)'
-  ].join('\n')).join('\n\n');
-  try {
-    await navigator.clipboard.writeText(text);
-    showToast('Pilgrim details copied. Paste the non-sensitive fields into TTD; enter each full ID number manually.');
-  } catch (error) {
-    console.error('Clipboard copy failed:', error);
-    showToast('Clipboard access blocked. Please copy the visible details manually.');
-  }
+  const customer = bookingCustomers.find(c => c.id === bk.customerId);
+  const modal = document.getElementById('ttd-preparation-modal');
+  const summary = document.getElementById('ttd-preparation-summary');
+  const donation = Number(bk.donation || 0);
+  const fee = Number(bk.darshanFee || 0);
+  const total = Number(bk.total || donation + fee);
+  const rows = (bk.pilgrims || []).map((p, i) =>
+    '<div class="card" style="margin:10px 0;padding:14px;"><strong>Pilgrim ' + (i + 1) + '</strong>' +
+    '<div class="detail-row"><span>Name</span><strong>' + escapeHtml(p.name || 'Not provided') + '</strong></div>' +
+    '<div class="detail-row"><span>Age</span><strong>' + escapeHtml(p.age ?? 'Not provided') + '</strong></div>' +
+    '<div class="detail-row"><span>Gender</span><strong>' + escapeHtml(p.gender || 'Not provided') + '</strong></div>' +
+    '<div class="detail-row"><span>ID proof type</span><strong>' + escapeHtml(p.idType || 'Not provided') + '</strong></div>' +
+    '<div class="detail-row"><span>ID number</span><strong>' + (p.idNumber ? 'Ending ' + escapeHtml(String(p.idNumber).slice(-4)) : 'Not stored — enter directly on TTD') + '</strong></div></div>'
+  ).join('');
+  summary.innerHTML =
+    '<div class="detail-row"><span>Booking</span><strong>' + escapeHtml(bk.label || '') + '</strong></div>' +
+    '<div class="detail-row"><span>Booking type</span><strong>' + (bk.mode === 'agency' ? 'Agency' : 'Personal / Family') + '</strong></div>' +
+    (customer ? '<div class="detail-row"><span>Customer</span><strong>' + escapeHtml(customer.full_name) + '</strong></div>' : '') +
+    '<div class="detail-row"><span>Donation amount</span><strong>₹' + donation.toLocaleString('en-IN') + '</strong></div>' +
+    '<div class="detail-row"><span>Darshan fee estimate</span><strong>₹' + fee.toLocaleString('en-IN') + '</strong></div>' +
+    '<div class="detail-row"><span>Total estimate</span><strong>₹' + total.toLocaleString('en-IN') + '</strong></div>' +
+    '<h4 style="margin-top:16px;">Pilgrim details</h4>' + rows +
+    '<p class="field-hint">Only the last four ID digits are stored. Enter the complete ID directly on TTD. This screen does not copy or inject data into TTD.</p>';
+  modal.dataset.bookingId = id;
+  modal.classList.remove('hidden');
 }
+
+function closeTTDPreparation() {
+  document.getElementById('ttd-preparation-modal')?.classList.add('hidden');
+}
+
+async function continueToTTDFromPreparation() {
+  const id = document.getElementById('ttd-preparation-modal')?.dataset.bookingId;
+  closeTTDPreparation();
+  if (id) await openTTDForBooking(id);
+}
+
 function openTTDForBooking(id) {
   const bk = bookingQueue.find(b => b.id === id);
   if (!bk || !['pending','awaiting_portal'].includes(bk.status)) return;
@@ -976,7 +997,7 @@ async function recordTTDReference(id) {
   bk.status = 'confirmation_recorded';
   bk.referenceRecordedAt = new Date().toISOString();
   syncUI();
-  showToast('Reference recorded. Verify the booking on the official TTD portal.');
+  showToast('TTD reference saved. It is recorded but not independently verified.');
 }
 
 function fireSingleBooking(id) {
