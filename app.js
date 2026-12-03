@@ -747,6 +747,11 @@ async function submitBookingToQueue() {
   }
   const darshanFee = wizardPilgrims.length * 500;
   const row = {
+    // Keep legacy required columns populated while the database supports
+    // both the original schema and the new owner/customer booking model.
+    user_id: currentUser.authId,
+    label,
+    booking_mode: 'manual',
     owner_id: currentUser.authId,
     customer_id: customerId || null,
     booking_label: label,
@@ -760,7 +765,7 @@ async function submitBookingToQueue() {
   const { data: saved, error } = await supabaseClient.from('bookings').insert(row).select('id,created_at').single();
   if (error || !saved) {
     console.error('Booking save failed:', error);
-    showToast('Could not save booking. Confirm the Supabase migration has been applied.');
+    showToast(`Could not save booking: ${error?.message || 'Unknown database error'}`);
     return;
   }
 
