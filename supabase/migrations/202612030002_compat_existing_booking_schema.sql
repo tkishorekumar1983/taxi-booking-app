@@ -115,25 +115,22 @@ create table if not exists public.booking_donations (
   created_at timestamptz not null default now()
 );
 
--- Link agency customers to bookings only when the customer belongs to the
--- same owner. A composite FK enforces this at the database level.
-create unique index if not exists booking_customers_id_owner_uidx
-  on public.booking_customers(id, owner_id);
-
-do $$
+-- Link the selected customer. The RLS policy below additionally verifies
+-- that the customer belongs to the same authenticated owner.
+do $
 begin
   if not exists (
     select 1 from pg_constraint
-    where conname = 'bookings_customer_owner_fk'
+    where conname = 'bookings_customer_id_fkey'
       and conrelid = 'public.bookings'::regclass
   ) then
     alter table public.bookings
-      add constraint bookings_customer_owner_fk
-      foreign key (customer_id, owner_id)
-      references public.booking_customers(id, owner_id)
+      add constraint bookings_customer_id_fkey
+      foreign key (customer_id)
+      references public.booking_customers(id)
       on delete set null;
   end if;
-end $$;
+end $;
 
 create index if not exists booking_customers_owner_idx
   on public.booking_customers(owner_id);
