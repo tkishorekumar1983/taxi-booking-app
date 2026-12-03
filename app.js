@@ -71,6 +71,8 @@ let donationsList = JSON.parse(localStorage.getItem(STORAGE_KEYS.DONATIONS)) || 
 let localStoragePrivacyCleanup = false;
 bookingQueue = bookingQueue.map(b => ({
   ...b,
+  // Prior local 'success' only reflected a simulated quota check, not TTD confirmation.
+  status: b.status === 'success' ? 'awaiting_portal' : b.status,
   pilgrims: (b.pilgrims || []).map(p => {
     if (p.idNumber && !String(p.idNumber).includes('•')) {
       localStoragePrivacyCleanup = true;
@@ -80,6 +82,10 @@ bookingQueue = bookingQueue.map(b => ({
   })
 }));
 donationsList = donationsList.map(d => {
+  if (d.status === 'Completed' || d.status === 'Scheduled') {
+    localStoragePrivacyCleanup = true;
+    d = { ...d, status: 'Prepared' };
+  }
   if (d.pan) {
     localStoragePrivacyCleanup = true;
     const { pan, ...safeDonation } = d;
