@@ -788,7 +788,7 @@ function resetBookingWizard() {
   document.getElementById('bk-label').value = '';
   document.getElementById('bk-amount').value = '';
   document.getElementById('bk-arm-at').value = '';
-  document.getElementById('bk-mode').value = 'auto';
+  document.getElementById('bk-mode').value = 'manual';
   wizardPilgrims = [{ name: '', age: '', gender: 'Male', idType: 'Aadhaar Card', idNumber: '' }];
   renderPilgrimCards();
   goToStep(1);
@@ -980,12 +980,16 @@ function closeClearModal() {
   document.getElementById('clear-modal').classList.add('hidden');
 }
 
-function confirmClearFailed() {
+async function confirmClearFailed() {
+  const cancelledIds = bookingQueue.filter(b => b.status === 'failed').map(b => b.id);
+  if (cancelledIds.length) {
+    const { error } = await supabaseClient.from('bookings').delete().in('id', cancelledIds);
+    if (error) { showToast('Could not clear cancelled bookings.'); return; }
+  }
   bookingQueue = bookingQueue.filter(b => b.status !== 'failed');
-  saveAllState();
   closeClearModal();
   syncUI();
-  showToast('Failed bookings cleared from queue.');
+  showToast('Cancelled bookings cleared.');
 }
 
 // ============================================================
