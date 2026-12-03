@@ -148,7 +148,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     donationsList.unshift({
       id: 'DON-' + Date.now().toString().slice(-6),
       amount: Number(amt),
-      pan,
+      panLast4: pan.slice(-4),
       behalf: behalf || currentUser.name,
       donateAt: donateAt || 'Immediate',
       status: donateAt ? 'Planned' : 'Prepared',
@@ -870,7 +870,7 @@ function renderDonations() {
       <div class="queue-item-top" style="margin-bottom:0;">
         <div>
           <div class="queue-title">₹${d.amount} — ${escapeHtml(d.behalf)}</div>
-          <div class="queue-meta">PAN: <strong>${escapeHtml(d.pan)}</strong> • Schedule: ${escapeHtml(d.donateAt)}</div>
+          <div class="queue-meta">PAN ending: <strong>${escapeHtml(d.panLast4 || '----')}</strong> • Schedule: ${escapeHtml(d.donateAt)}</div>
         </div>
         <span class="status-tag status-pending">${escapeHtml(d.status)}</span>
       </div>
