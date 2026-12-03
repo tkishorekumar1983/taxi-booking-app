@@ -618,6 +618,19 @@
     </div>
   </div>
 
+  <!-- TTD MANUAL ENTRY PREPARATION -->
+  <div id="ttd-preparation-modal" class="modal-overlay hidden">
+    <div class="modal-box modal-lg" style="max-height:88vh;overflow:auto;">
+      <div class="modal-header"><h4>TTD entry preparation</h4></div>
+      <p class="field-hint">Use this checklist while completing the official TTD form. No fields are auto-filled or submitted.</p>
+      <div id="ttd-preparation-summary"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeTTDPreparation()">Close</button>
+        <button type="button" class="btn btn-primary" onclick="continueToTTDFromPreparation()">Open official TTD portal</button>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST NOTIFICATION -->
   <div id="toast-bar" class="toast-bar hidden">Please fix the highlighted fields</div>
 
