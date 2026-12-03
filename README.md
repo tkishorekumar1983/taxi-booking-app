@@ -1,20 +1,35 @@
-# Taxi Booking App — Supabase-secured Authentication
+# Taxi Booking App — Dual Booking Assistant
+
+## Operating model
+- **Personal / Family:** prepare and track bookings for the signed-in account.
+- **Agency / Multiple Customers:** create customer records and associate each booking with a customer owned by the signed-in operator.
+- Existing navigation and visual styling are retained.
 
 ## Supabase setup
-1. Create a Supabase project.
-2. Run `supabase/migrations/202612010001_secure_auth_profiles.sql` in the Supabase SQL Editor.
-3. Deploy `supabase/functions/admin-create-user/index.ts` as the `admin-create-user` Edge Function.
-4. Set Edge Function secrets: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`. Never expose the service-role key in browser code.
-5. Set the project URL and anon/publishable key in `supabase-config.js`.
-6. Create the first administrator through Supabase Authentication. Promote its profile using SQL Editor:
-   `UPDATE public.profiles SET role = 'admin' WHERE email = 'YOUR_ADMIN_EMAIL';`
-7. Sign in with that administrator email. Create additional accounts in Admin Control.
+1. Use the existing Supabase project and authentication configuration.
+2. Run `supabase/migrations/202612030001_dual_booking_model.sql` in the Supabase SQL Editor.
+3. Confirm the four new tables exist: `booking_customers`, `bookings`, `booking_pilgrims`, and `booking_donations`.
+4. Keep the service-role key only in server-side secrets. Never expose it in browser code.
+5. Keep the project URL and publishable/anon key in `supabase-config.js`.
 
-## Security
-- Supabase Auth handles passwords; this app does not store or display passwords in localStorage.
-- Profile access is protected by Row Level Security.
-- Account creation and role changes run in a server-side Edge Function and require an authenticated administrator.
-- Never reuse the old demo password. Reset any credentials previously exposed in old deployments.
+## Current app workflow
+- Booking records, pilgrim metadata, customer records, and donation preparation metadata are read from and written to Supabase.
+- Row Level Security restricts each account to its own customer and booking records.
+- Pilgrim ID data is reduced to the final four characters before it is sent to Supabase.
+- Donation PAN data is validated in the browser but only the final four characters are saved.
+- The user opens the official TTD portal and completes the booking/payment personally.
+- A reference entered in the app is recorded, not independently verified. Do not treat it as confirmed until checked against the official TTD account/receipt.
+- The Admin quota values remain internal notes, not a live TTD feed.
+- No automated portal login, queue interaction, form submission, payment, or bypass of TTD controls is implemented.
+- Live availability and authoritative confirmation require an authorized TTD API or written integration permission.
 
-## Existing app features
-The existing dashboard, booking wizard, queue, donation interface, and theme are retained. Booking and quota state remain browser-local in this release; they are not yet shared across users or protected as server-side booking records.
+## Important migration note
+The new SQL migration must be applied to Supabase before booking, customer, and donation persistence will work. If it has not been applied, the app displays a database readiness error and cannot save the new records.
+
+## Privacy
+- New booking records do not store full Aadhaar/ID numbers.
+- PAN is never stored in full by this app.
+- Do not upload or store full identity documents unless a separately reviewed, access-controlled workflow is introduced.
+
+## Validation still required
+Test with two separate user accounts to confirm RLS isolation, test personal and agency bookings, verify the migration is applied, and check the mobile layout before production deployment.
