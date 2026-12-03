@@ -316,6 +316,31 @@
               <label for="bk-label">Label</label>
               <input type="text" id="bk-label" placeholder="e.g. Family group" />
             </div>
+            <div class="form-group">
+              <label for="bk-operating-mode">Booking type</label>
+              <select id="bk-operating-mode" onchange="toggleAgencyCustomerFields()">
+                <option value="personal">Personal / Family</option>
+                <option value="agency">Agency / Multiple Customers</option>
+              </select>
+              <div class="field-hint">Choose whether this booking is for your own family or a customer you manage.</div>
+            </div>
+            <div id="bk-customer-fields" class="form-group hidden">
+              <label for="bk-customer">Customer</label>
+              <select id="bk-customer">
+                <option value="">Select customer</option>
+              </select>
+              <div class="admin-grid" style="margin-top:10px;">
+                <div class="form-group">
+                  <label for="bk-new-customer-name">Add customer name</label>
+                  <input type="text" id="bk-new-customer-name" placeholder="Customer full name" />
+                </div>
+                <div class="form-group">
+                  <label for="bk-new-customer-phone">Mobile (optional)</label>
+                  <input type="tel" id="bk-new-customer-phone" placeholder="Customer mobile" />
+                </div>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" onclick="addBookingCustomer()">+ Save customer</button>
+            </div>
 
             <div class="form-group">
               <label for="bk-amount">Donation Amount (₹) <span class="req">*</span></label>
