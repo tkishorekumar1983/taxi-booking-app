@@ -924,8 +924,7 @@ function renderQueueList() {
         </div>
         <div class="queue-pilgrim-list">${pilgrimsHtml}</div>
         <div class="queue-actions">
-          ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-success btn-sm" onclick="prepareTTDEntry('${bk.id}')">Copy pilgrim details</button>` : ''}
-          ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-success btn-sm" onclick="openTTDForBooking('${bk.id}')">Continue on TTD portal</button>` : ''}
+          ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-success btn-sm" onclick="prepareTTDEntry('${bk.id}')">Prepare TTD entry</button>` : ''}
           ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-outline btn-sm" onclick="recordTTDReference('${bk.id}')">Record TTD reference</button>` : ''}
           <button class="btn btn-danger-outline btn-sm" onclick="deleteBooking('${bk.id}')">Remove</button>
         </div>
