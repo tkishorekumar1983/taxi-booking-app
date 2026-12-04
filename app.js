@@ -758,7 +758,7 @@ async function submitBookingToQueue() {
     // both the original schema and the new owner/customer booking model.
     user_id: currentUser.authId,
     label,
-    booking_mode: 'manual',
+    booking_mode: document.getElementById('bk-mode')?.value === 'auto_fire' ? 'auto_fire' : 'manual',
     owner_id: currentUser.authId,
     customer_id: customerId || null,
     booking_label: label,
@@ -792,16 +792,31 @@ async function submitBookingToQueue() {
     return;
   }
 
+  const selectedBookingMode = document.getElementById('bk-mode')?.value || 'manual';
+  const fireAt = document.getElementById('bk-arm-at')?.value || '';
+  if (selectedBookingMode === 'auto_fire') {
+    const fireDate = fireAt ? new Date(fireAt) : null;
+    if (!fireDate || Number.isNaN(fireDate.getTime()) || fireDate.getTime() <= Date.now()) {
+      await supabaseClient.from('bookings').delete().eq('id', saved.id);
+      showToast('Choose a future Auto Fire time before saving.');
+      return;
+    }
+    saveAutoFireSchedule(saved.id, fireDate.toISOString());
+  }
+
   await loadBookingWorkspace();
   resetBookingWizard();
   navigateTo('queue');
-  showToast('Booking saved securely. Continue on the official TTD portal when ready.');
+  showToast(selectedBookingMode === 'auto_fire'
+    ? 'Auto Fire scheduled. Keep this app open until the scheduled TTD portal launch.'
+    : 'Booking saved securely. Continue on the official TTD portal when ready.');
 }
 function resetBookingWizard() {
   document.getElementById('bk-label').value = '';
   document.getElementById('bk-amount').value = '';
   document.getElementById('bk-arm-at').value = '';
   document.getElementById('bk-mode').value = 'manual';
+  toggleAutoFireReminder();
   wizardPilgrims = [{ name: '', age: '', gender: 'Male', idType: 'Aadhaar Card', idNumber: '' }];
   renderPilgrimCards();
   goToStep(1);
@@ -825,7 +840,7 @@ async function loadBookingWorkspace() {
   const [{ data: customerRows, error: customerError }, { data: bookingRows, error: bookingError }] = await Promise.all([
     supabaseClient.from('booking_customers').select('id,full_name,phone,email').order('full_name'),
     supabaseClient.from('bookings')
-      .select('id,booking_label,operating_mode,donation_amount,darshan_fee,total_amount,status,ttd_reference,created_at,customer_id,booking_pilgrims(id,full_name,age,gender,id_type,id_last4)')
+      .select('id,booking_label,booking_mode,operating_mode,donation_amount,darshan_fee,total_amount,status,ttd_reference,created_at,customer_id,booking_pilgrims(id,full_name,age,gender,id_type,id_last4)')
       .order('created_at', { ascending: false })
   ]);
   if (customerError) console.error('Customer load failed:', customerError);
@@ -835,10 +850,12 @@ async function loadBookingWorkspace() {
     return;
   }
   bookingCustomers = customerRows || [];
+  restoreAutoFireSchedules();
   bookingQueue = (bookingRows || []).map(b => ({
     id: b.id,
     label: b.booking_label,
     mode: b.operating_mode,
+    bookingMode: b.booking_mode || 'manual',
     donation: Number(b.donation_amount),
     darshanFee: Number(b.darshan_fee),
     total: Number(b.total_amount),
@@ -892,6 +909,55 @@ function toggleAgencyCustomerFields() {
 // ============================================================
 const TTD_BOOKING_URL = 'https://tirupatibalaji.ap.gov.in/#/srivaniedonations';
 
+const AUTO_FIRE_STORAGE_KEY = 'taxiBookingAutoFireSchedules';
+let autoFireTimers = {};
+
+function readAutoFireSchedules() {
+  try { return JSON.parse(localStorage.getItem(AUTO_FIRE_STORAGE_KEY) || '{}'); }
+  catch { return {}; }
+}
+
+function saveAutoFireSchedule(bookingId, isoTime) {
+  const schedules = readAutoFireSchedules();
+  schedules[bookingId] = isoTime;
+  localStorage.setItem(AUTO_FIRE_STORAGE_KEY, JSON.stringify(schedules));
+  armAutoFireSchedule(bookingId, isoTime);
+}
+
+function armAutoFireSchedule(bookingId, isoTime) {
+  if (autoFireTimers[bookingId]) clearTimeout(autoFireTimers[bookingId]);
+  const delay = new Date(isoTime).getTime() - Date.now();
+  if (!Number.isFinite(delay) || delay <= 0) return;
+  autoFireTimers[bookingId] = setTimeout(() => {
+    const booking = bookingQueue.find(item => item.id === bookingId);
+    if (!booking || !['pending', 'awaiting_portal'].includes(booking.status)) return;
+    showToast('Auto Fire time reached. Opening the official TTD portal in this tab.');
+    window.location.href = TTD_BOOKING_URL;
+  }, delay);
+}
+
+function restoreAutoFireSchedules() {
+  const schedules = readAutoFireSchedules();
+  Object.entries(schedules).forEach(([id, isoTime]) => {
+    if (new Date(isoTime).getTime() <= Date.now()) {
+      delete schedules[id];
+      return;
+    }
+    armAutoFireSchedule(id, isoTime);
+  });
+  localStorage.setItem(AUTO_FIRE_STORAGE_KEY, JSON.stringify(schedules));
+}
+
+function toggleAutoFireReminder() {
+  const autoFire = document.getElementById('bk-mode')?.value === 'auto_fire';
+  const reminder = document.getElementById('bk-arm-at');
+  const hint = document.getElementById('bk-mode-hint');
+  if (reminder) reminder.required = autoFire;
+  if (hint) hint.textContent = autoFire
+    ? 'Auto Fire will navigate this browser tab to TTD at the selected time. Keep this app open; form entry, verification, and payment remain manual.'
+    : 'Manual mode: you choose when to open TTD and complete the booking yourself.';
+}
+
 function renderQueueList() {
   const container = document.getElementById('queue-list-container');
   if (bookingQueue.length === 0) {
@@ -924,6 +990,7 @@ function renderQueueList() {
         </div>
         <div class="queue-pilgrim-list">${pilgrimsHtml}</div>
         <div class="queue-actions">
+          ${bk.bookingMode === 'auto_fire' ? '<span class="status-tag status-pending">Auto Fire scheduled</span>' : '<span class="status-tag">Manual</span>'}
           ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-success btn-sm" onclick="prepareTTDEntry('${bk.id}')">Prepare TTD entry</button>` : ''}
           ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-outline btn-sm" onclick="recordTTDReference('${bk.id}')">Record TTD reference</button>` : ''}
           <button class="btn btn-danger-outline btn-sm" onclick="deleteBooking('${bk.id}')">Remove</button>
