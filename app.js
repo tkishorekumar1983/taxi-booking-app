@@ -753,6 +753,15 @@ async function submitBookingToQueue() {
     return;
   }
   const darshanFee = wizardPilgrims.length * 500;
+  const selectedBookingMode = document.getElementById('bk-mode')?.value || 'manual';
+  const fireAt = document.getElementById('bk-arm-at')?.value || '';
+  if (selectedBookingMode === 'auto_fire') {
+    const fireDate = fireAt ? new Date(fireAt) : null;
+    if (!fireDate || Number.isNaN(fireDate.getTime()) || fireDate.getTime() <= Date.now()) {
+      showToast('Choose a future Auto Fire time before saving.');
+      return;
+    }
+  }
   const row = {
     // Keep legacy required columns populated while the database supports
     // both the original schema and the new owner/customer booking model.
@@ -792,16 +801,8 @@ async function submitBookingToQueue() {
     return;
   }
 
-  const selectedBookingMode = document.getElementById('bk-mode')?.value || 'manual';
-  const fireAt = document.getElementById('bk-arm-at')?.value || '';
   if (selectedBookingMode === 'auto_fire') {
-    const fireDate = fireAt ? new Date(fireAt) : null;
-    if (!fireDate || Number.isNaN(fireDate.getTime()) || fireDate.getTime() <= Date.now()) {
-      await supabaseClient.from('bookings').delete().eq('id', saved.id);
-      showToast('Choose a future Auto Fire time before saving.');
-      return;
-    }
-    saveAutoFireSchedule(saved.id, fireDate.toISOString());
+    saveAutoFireSchedule(saved.id, new Date(fireAt).toISOString());
   }
 
   await loadBookingWorkspace();
