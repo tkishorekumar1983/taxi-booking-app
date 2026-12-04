@@ -725,7 +725,7 @@ function validateAndGoStep3() {
       <td><strong>${escapeHtml(p.name)}</strong></td>
       <td>${escapeHtml(p.age)}</td>
       <td>${escapeHtml(p.gender)}</td>
-      <td>${escapeHtml(p.idNumber)}</td>
+      <td>${p.idNumber ? '••••••••' + escapeHtml(String(p.idNumber).slice(-4)) : 'Not provided'}</td>
     `;
     tbody.appendChild(tr);
   });
