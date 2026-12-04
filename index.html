@@ -350,20 +350,21 @@
             </div>
 
             <div class="form-group">
-              <label for="bk-arm-at">Reminder time (optional)</label>
+              <label for="bk-arm-at">Auto Fire time (required for Auto Fire)</label>
               <input type="datetime-local" id="bk-arm-at" step="1" />
               <div class="field-hint">
-                Optional reminder for when you want to return to this prepared booking. The app will not monitor or submit bookings automatically.
+                For Auto Fire, keep this app open. At the scheduled time it will navigate this tab to the official TTD portal. You must complete all fields, verification, and payment manually.
               </div>
             </div>
 
             <div class="form-group">
               <label for="bk-mode">Booking mode</label>
-              <select id="bk-mode">
+              <select id="bk-mode" onchange="toggleAutoFireReminder()">
                 <option value="manual">Manual — continue on official TTD portal</option>
+                <option value="auto_fire">Auto Fire — scheduled TTD portal launch</option>
               </select>
-              <div class="field-hint">
-                You will review the details and complete booking and payment yourself on the official TTD portal.
+              <div class="field-hint" id="bk-mode-hint">
+                Manual mode: you choose when to open TTD and complete the booking yourself.
               </div>
             </div>
 
