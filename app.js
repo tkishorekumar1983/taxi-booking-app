@@ -753,12 +753,21 @@ async function submitBookingToQueue() {
     return;
   }
   const darshanFee = wizardPilgrims.length * 500;
+  const selectedBookingMode = document.getElementById('bk-mode')?.value || 'manual';
+  const fireAt = document.getElementById('bk-arm-at')?.value || '';
+  if (selectedBookingMode === 'auto_fire') {
+    const fireDate = fireAt ? new Date(fireAt) : null;
+    if (!fireDate || Number.isNaN(fireDate.getTime()) || fireDate.getTime() <= Date.now()) {
+      showToast('Choose a future Auto Fire time before saving.');
+      return;
+    }
+  }
   const row = {
     // Keep legacy required columns populated while the database supports
     // both the original schema and the new owner/customer booking model.
     user_id: currentUser.authId,
     label,
-    booking_mode: 'manual',
+    booking_mode: document.getElementById('bk-mode')?.value === 'auto_fire' ? 'auto_fire' : 'manual',
     owner_id: currentUser.authId,
     customer_id: customerId || null,
     booking_label: label,
@@ -792,16 +801,23 @@ async function submitBookingToQueue() {
     return;
   }
 
+  if (selectedBookingMode === 'auto_fire') {
+    saveAutoFireSchedule(saved.id, new Date(fireAt).toISOString());
+  }
+
   await loadBookingWorkspace();
   resetBookingWizard();
   navigateTo('queue');
-  showToast('Booking saved securely. Continue on the official TTD portal when ready.');
+  showToast(selectedBookingMode === 'auto_fire'
+    ? 'Auto Fire scheduled. Keep this app open until the scheduled TTD portal launch.'
+    : 'Booking saved securely. Continue on the official TTD portal when ready.');
 }
 function resetBookingWizard() {
   document.getElementById('bk-label').value = '';
   document.getElementById('bk-amount').value = '';
   document.getElementById('bk-arm-at').value = '';
   document.getElementById('bk-mode').value = 'manual';
+  toggleAutoFireReminder();
   wizardPilgrims = [{ name: '', age: '', gender: 'Male', idType: 'Aadhaar Card', idNumber: '' }];
   renderPilgrimCards();
   goToStep(1);
@@ -825,7 +841,7 @@ async function loadBookingWorkspace() {
   const [{ data: customerRows, error: customerError }, { data: bookingRows, error: bookingError }] = await Promise.all([
     supabaseClient.from('booking_customers').select('id,full_name,phone,email').order('full_name'),
     supabaseClient.from('bookings')
-      .select('id,booking_label,operating_mode,donation_amount,darshan_fee,total_amount,status,ttd_reference,created_at,customer_id,booking_pilgrims(id,full_name,age,gender,id_type,id_last4)')
+      .select('id,booking_label,booking_mode,operating_mode,donation_amount,darshan_fee,total_amount,status,ttd_reference,created_at,customer_id,booking_pilgrims(id,full_name,age,gender,id_type,id_last4)')
       .order('created_at', { ascending: false })
   ]);
   if (customerError) console.error('Customer load failed:', customerError);
@@ -835,10 +851,12 @@ async function loadBookingWorkspace() {
     return;
   }
   bookingCustomers = customerRows || [];
+  restoreAutoFireSchedules();
   bookingQueue = (bookingRows || []).map(b => ({
     id: b.id,
     label: b.booking_label,
     mode: b.operating_mode,
+    bookingMode: b.booking_mode || 'manual',
     donation: Number(b.donation_amount),
     darshanFee: Number(b.darshan_fee),
     total: Number(b.total_amount),
@@ -892,6 +910,55 @@ function toggleAgencyCustomerFields() {
 // ============================================================
 const TTD_BOOKING_URL = 'https://tirupatibalaji.ap.gov.in/#/srivaniedonations';
 
+const AUTO_FIRE_STORAGE_KEY = 'taxiBookingAutoFireSchedules';
+let autoFireTimers = {};
+
+function readAutoFireSchedules() {
+  try { return JSON.parse(localStorage.getItem(AUTO_FIRE_STORAGE_KEY) || '{}'); }
+  catch { return {}; }
+}
+
+function saveAutoFireSchedule(bookingId, isoTime) {
+  const schedules = readAutoFireSchedules();
+  schedules[bookingId] = isoTime;
+  localStorage.setItem(AUTO_FIRE_STORAGE_KEY, JSON.stringify(schedules));
+  armAutoFireSchedule(bookingId, isoTime);
+}
+
+function armAutoFireSchedule(bookingId, isoTime) {
+  if (autoFireTimers[bookingId]) clearTimeout(autoFireTimers[bookingId]);
+  const delay = new Date(isoTime).getTime() - Date.now();
+  if (!Number.isFinite(delay) || delay <= 0) return;
+  autoFireTimers[bookingId] = setTimeout(() => {
+    const booking = bookingQueue.find(item => item.id === bookingId);
+    if (!booking || !['pending', 'awaiting_portal'].includes(booking.status)) return;
+    showToast('Auto Fire time reached. Opening the official TTD portal in this tab.');
+    window.location.href = TTD_BOOKING_URL;
+  }, delay);
+}
+
+function restoreAutoFireSchedules() {
+  const schedules = readAutoFireSchedules();
+  Object.entries(schedules).forEach(([id, isoTime]) => {
+    if (new Date(isoTime).getTime() <= Date.now()) {
+      delete schedules[id];
+      return;
+    }
+    armAutoFireSchedule(id, isoTime);
+  });
+  localStorage.setItem(AUTO_FIRE_STORAGE_KEY, JSON.stringify(schedules));
+}
+
+function toggleAutoFireReminder() {
+  const autoFire = document.getElementById('bk-mode')?.value === 'auto_fire';
+  const reminder = document.getElementById('bk-arm-at');
+  const hint = document.getElementById('bk-mode-hint');
+  if (reminder) reminder.required = autoFire;
+  if (hint) hint.textContent = autoFire
+    ? 'Auto Fire will navigate this browser tab to TTD at the selected time. Keep this app open; form entry, verification, and payment remain manual.'
+    : 'Manual mode: you choose when to open TTD and complete the booking yourself.';
+}
+
 function renderQueueList() {
   const container = document.getElementById('queue-list-container');
   if (bookingQueue.length === 0) {
@@ -924,8 +991,8 @@ function renderQueueList() {
         </div>
         <div class="queue-pilgrim-list">${pilgrimsHtml}</div>
         <div class="queue-actions">
-          ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-success btn-sm" onclick="copyTTDPilgrimDetails('${bk.id}')">Copy pilgrim details</button>` : ''}
-          ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-success btn-sm" onclick="openTTDForBooking('${bk.id}')">Continue on TTD portal</button>` : ''}
+          ${bk.bookingMode === 'auto_fire' ? '<span class="status-tag status-pending">Auto Fire scheduled</span>' : '<span class="status-tag">Manual</span>'}
+          ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-success btn-sm" onclick="prepareTTDEntry('${bk.id}')">Prepare TTD entry</button>` : ''}
           ${['pending','awaiting_portal'].includes(bk.status) ? `<button class="btn btn-outline btn-sm" onclick="recordTTDReference('${bk.id}')">Record TTD reference</button>` : ''}
           <button class="btn btn-danger-outline btn-sm" onclick="deleteBooking('${bk.id}')">Remove</button>
         </div>
@@ -934,25 +1001,46 @@ function renderQueueList() {
   }).join('');
 }
 
-async function copyTTDPilgrimDetails(id) {
+function prepareTTDEntry(id) {
   const bk = bookingQueue.find(b => b.id === id);
   if (!bk) return;
-  const text = (bk.pilgrims || []).map((p, i) => [
-    'Pilgrim ' + (i + 1),
-    'Name: ' + (p.name || ''),
-    'Age: ' + (p.age || ''),
-    'Gender: ' + (p.gender || ''),
-    'ID proof type: ' + (p.idType || ''),
-    'ID proof number: enter manually on TTD (not stored in this app)'
-  ].join('\n')).join('\n\n');
-  try {
-    await navigator.clipboard.writeText(text);
-    showToast('Pilgrim details copied. Paste the non-sensitive fields into TTD; enter each full ID number manually.');
-  } catch (error) {
-    console.error('Clipboard copy failed:', error);
-    showToast('Clipboard access blocked. Please copy the visible details manually.');
-  }
+  const customer = bookingCustomers.find(c => c.id === bk.customerId);
+  const modal = document.getElementById('ttd-preparation-modal');
+  const summary = document.getElementById('ttd-preparation-summary');
+  const donation = Number(bk.donation || 0);
+  const fee = Number(bk.darshanFee || 0);
+  const total = Number(bk.total || donation + fee);
+  const rows = (bk.pilgrims || []).map((p, i) =>
+    '<div class="card" style="margin:10px 0;padding:14px;"><strong>Pilgrim ' + (i + 1) + '</strong>' +
+    '<div class="detail-row"><span>Name</span><strong>' + escapeHtml(p.name || 'Not provided') + '</strong></div>' +
+    '<div class="detail-row"><span>Age</span><strong>' + escapeHtml(p.age ?? 'Not provided') + '</strong></div>' +
+    '<div class="detail-row"><span>Gender</span><strong>' + escapeHtml(p.gender || 'Not provided') + '</strong></div>' +
+    '<div class="detail-row"><span>ID proof type</span><strong>' + escapeHtml(p.idType || 'Not provided') + '</strong></div>' +
+    '<div class="detail-row"><span>ID number</span><strong>' + (p.idNumber ? 'Ending ' + escapeHtml(String(p.idNumber).slice(-4)) : 'Not stored — enter directly on TTD') + '</strong></div></div>'
+  ).join('');
+  summary.innerHTML =
+    '<div class="detail-row"><span>Booking</span><strong>' + escapeHtml(bk.label || '') + '</strong></div>' +
+    '<div class="detail-row"><span>Booking type</span><strong>' + (bk.mode === 'agency' ? 'Agency' : 'Personal / Family') + '</strong></div>' +
+    (customer ? '<div class="detail-row"><span>Customer</span><strong>' + escapeHtml(customer.full_name) + '</strong></div>' : '') +
+    '<div class="detail-row"><span>Donation amount</span><strong>₹' + donation.toLocaleString('en-IN') + '</strong></div>' +
+    '<div class="detail-row"><span>Darshan fee estimate</span><strong>₹' + fee.toLocaleString('en-IN') + '</strong></div>' +
+    '<div class="detail-row"><span>Total estimate</span><strong>₹' + total.toLocaleString('en-IN') + '</strong></div>' +
+    '<h4 style="margin-top:16px;">Pilgrim details</h4>' + rows +
+    '<p class="field-hint">Only the last four ID digits are stored. Enter the complete ID directly on TTD. This screen does not copy or inject data into TTD.</p>';
+  modal.dataset.bookingId = id;
+  modal.classList.remove('hidden');
 }
+
+function closeTTDPreparation() {
+  document.getElementById('ttd-preparation-modal')?.classList.add('hidden');
+}
+
+async function continueToTTDFromPreparation() {
+  const id = document.getElementById('ttd-preparation-modal')?.dataset.bookingId;
+  closeTTDPreparation();
+  if (id) await openTTDForBooking(id);
+}
+
 function openTTDForBooking(id) {
   const bk = bookingQueue.find(b => b.id === id);
   if (!bk || !['pending','awaiting_portal'].includes(bk.status)) return;
@@ -976,7 +1064,7 @@ async function recordTTDReference(id) {
   bk.status = 'confirmation_recorded';
   bk.referenceRecordedAt = new Date().toISOString();
   syncUI();
-  showToast('Reference recorded. Verify the booking on the official TTD portal.');
+  showToast('TTD reference saved. It is recorded but not independently verified.');
 }
 
 function fireSingleBooking(id) {

@@ -350,20 +350,21 @@
             </div>
 
             <div class="form-group">
-              <label for="bk-arm-at">Reminder time (optional)</label>
+              <label for="bk-arm-at">Auto Fire time (required for Auto Fire)</label>
               <input type="datetime-local" id="bk-arm-at" step="1" />
               <div class="field-hint">
-                Optional reminder for when you want to return to this prepared booking. The app will not monitor or submit bookings automatically.
+                For Auto Fire, keep this app open. At the scheduled time it will navigate this tab to the official TTD portal. You must complete all fields, verification, and payment manually.
               </div>
             </div>
 
             <div class="form-group">
               <label for="bk-mode">Booking mode</label>
-              <select id="bk-mode">
+              <select id="bk-mode" onchange="toggleAutoFireReminder()">
                 <option value="manual">Manual — continue on official TTD portal</option>
+                <option value="auto_fire">Auto Fire — scheduled TTD portal launch</option>
               </select>
-              <div class="field-hint">
-                You will review the details and complete booking and payment yourself on the official TTD portal.
+              <div class="field-hint" id="bk-mode-hint">
+                Manual mode: you choose when to open TTD and complete the booking yourself.
               </div>
             </div>
 
@@ -615,6 +616,19 @@
         </section>
 
       </main>
+    </div>
+  </div>
+
+  <!-- TTD MANUAL ENTRY PREPARATION -->
+  <div id="ttd-preparation-modal" class="modal-overlay hidden">
+    <div class="modal-box modal-lg" style="max-height:88vh;overflow:auto;">
+      <div class="modal-header"><h4>TTD entry preparation</h4></div>
+      <p class="field-hint">Use this checklist while completing the official TTD form. No fields are auto-filled or submitted.</p>
+      <div id="ttd-preparation-summary"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeTTDPreparation()">Close</button>
+        <button type="button" class="btn btn-primary" onclick="continueToTTDFromPreparation()">Open official TTD portal</button>
+      </div>
     </div>
   </div>
 
