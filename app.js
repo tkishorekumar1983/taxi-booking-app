@@ -53,7 +53,7 @@ const STORAGE_KEYS = {
 const DEFAULT_QUOTA = {
   status: 'closed', // 'closed' | 'open'
   availableTickets: 0,
-  opensAt: '09:03:00',
+  opensAt: '09:00:00',
   opensIn: 'open',
   slotTime: '-',
   pending: 0,
@@ -638,7 +638,7 @@ function syncUI() {
     }
     document.getElementById(`${prefix}-opens-at`).textContent = quotaState.opensAt;
     document.getElementById(`${prefix}-opens-in`).textContent = '--:--:--';
-    document.getElementById(`${prefix}-slot-time`).textContent = quotaState.slotTime;
+    document.getElementById(`${prefix}-slot-time`).textContent = quotaState.slotTime && quotaState.slotTime !== '-' ? quotaState.slotTime : '4:00 PM reporting';
     document.getElementById(`${prefix}-pending`).textContent = pendingCount;
     // TTD has no connected authorized live feed; external metrics remain unavailable.
     document.getElementById(`${prefix}-success`).textContent = '—';
