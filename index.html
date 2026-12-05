@@ -434,14 +434,20 @@
         <section id="page-govinda-profiles" class="page-section hidden">
           <div class="card form-card">
             <h3>Reusable pilgrim profiles</h3>
-            <p class="field-hint">Saved only in this browser and on this device. Full ID numbers are never stored here.</p>
+            <p class="field-hint">Full ID numbers are stored only in an encrypted browser-local vault. They are never sent to Supabase.</p>
+            <div class="form-group">
+              <label for="gp-vault-password">Profile vault password</label>
+              <input id="gp-vault-password" type="password" autocomplete="new-password" placeholder="Create or enter your vault password (12+ characters)" />
+              <div class="form-actions-row"><button type="button" class="btn btn-outline" onclick="unlockGovindaVault()">Create / unlock encrypted vault</button><span id="gp-vault-status" class="field-hint">Vault locked</span></div>
+            </div>
             <div class="admin-grid">
               <div class="form-group"><label for="gp-name">Full name (as per ID)</label><input id="gp-name" type="text" autocomplete="off" placeholder="Pilgrim full name" /></div>
               <div class="form-group"><label for="gp-age">Age</label><input id="gp-age" type="number" min="1" max="120" placeholder="Age" /></div>
               <div class="form-group"><label for="gp-gender">Gender</label><select id="gp-gender"><option>Male</option><option>Female</option><option>Transgender</option></select></div>
               <div class="form-group"><label for="gp-id-type">ID proof type</label><select id="gp-id-type"><option>Aadhaar Card</option><option>Passport</option><option>Voter ID</option></select></div>
+              <div class="form-group"><label for="gp-id-number">Aadhaar / ID number <span class="req">*</span></label><input id="gp-id-number" type="password" inputmode="numeric" autocomplete="off" placeholder="12-digit Aadhaar number" required /><div class="field-hint">Required. Aadhaar checksum is validated on this device. Use the reveal control only if needed.</div></div>
             </div>
-            <p class="field-hint">The profile library stores identity metadata only. Enter the complete ID number again in each booking when needed; it is not saved to this library or Supabase.</p>
+            <p class="field-hint">Full ID numbers are encrypted with AES-GCM using a password-derived key before being saved in this browser. The password is never stored. If you forget it, the vault cannot be recovered.</p>
             <div class="form-actions-row"><button type="button" class="btn btn-primary" onclick="saveGovindaProfile()">Save reusable profile</button></div>
           </div>
           <div class="section-header-row"><h3>Saved profiles on this device</h3><span id="govinda-profile-count" class="sub-muted">0 profiles</span></div>
