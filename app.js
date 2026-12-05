@@ -468,6 +468,21 @@ function deleteGovindaProfile(id) {
   if (!window.confirm('Delete this reusable profile from this browser?')) return;
   setGovindaProfiles(getGovindaProfiles().filter(p => p.id !== id)); renderGovindaProfiles();
 }
+function saveWizardPilgrimAsGovindaProfile(index) {
+  const p = wizardPilgrims[index];
+  if (!p || !p.name?.trim() || !Number.isInteger(Number(p.age)) || Number(p.age) < 1 || Number(p.age) > 120) {
+    showToast('Enter a valid pilgrim name and age first.');
+    return;
+  }
+  const profiles = getGovindaProfiles();
+  if (profiles.some(x => x.name.toLowerCase() === p.name.trim().toLowerCase() && Number(x.age) === Number(p.age))) {
+    showToast('This pilgrim already exists in reusable profiles.');
+    return;
+  }
+  profiles.push({ id: crypto.randomUUID(), name: p.name.trim(), age: Number(p.age), gender: p.gender, idType: p.idType, createdAt: new Date().toISOString() });
+  setGovindaProfiles(profiles);
+  showToast('Reusable profile saved locally. Full ID number was not saved.');
+}
 function applyGovindaProfile(index, profileId) {
   const profile = getGovindaProfiles().find(p => p.id === profileId);
   if (!profile || !wizardPilgrims[index]) return;
@@ -684,6 +699,7 @@ function renderPilgrimCards() {
         <input type="text" id="p-id-${idx}" value="${escapeHtml(p.idNumber)}" placeholder="${p.idType === 'Aadhaar Card' ? '12-digit Aadhaar number' : 'Enter ID number'}" oninput="updatePilgrimField(${idx}, 'idNumber', this.value)" />
         <div id="p-id-err-${idx}" class="field-error hidden">Invalid Aadhaar Card number</div>
       </div>
+      <button type="button" class="btn btn-outline btn-sm" style="margin-top:12px;" onclick="saveWizardPilgrimAsGovindaProfile(${idx})">Save details as reusable profile</button>
     `;
     container.appendChild(card);
   });
