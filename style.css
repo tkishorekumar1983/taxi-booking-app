@@ -1008,3 +1008,13 @@ input.input-invalid {
 
 .govinda-profile-card{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:10px}
 .govinda-steps{margin:12px 0 0;padding-left:22px;color:var(--text-muted);font-size:.88rem;line-height:1.7}
+
+.booking-status-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+.booking-status-tile{padding:14px 16px;border:1px solid var(--border-color);border-radius:12px;background:var(--card-bg);display:flex;flex-direction:column;gap:5px}
+.booking-status-tile span{font-size:.72rem;font-weight:800;letter-spacing:.06em;color:var(--text-muted)}
+.booking-status-tile strong{font-size:1.8rem;line-height:1.2}
+.booking-status-tile small{font-size:.76rem;color:var(--text-muted)}
+.booking-status-tile.watching strong{color:#e7a23b}.booking-status-tile.booked strong{color:#10b981}.booking-status-tile.failed strong{color:#ef4444}
+.quota-source-note{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--border-color);font-size:.78rem;color:var(--text-muted)}
+.quota-source-note a{color:var(--primary-color);font-weight:700}.source-dot{width:8px;height:8px;border-radius:50%;background:#d97706;display:inline-block}
+@media(max-width:640px){.booking-status-strip{grid-template-columns:1fr}.quota-source-note{align-items:flex-start}}
