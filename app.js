@@ -436,58 +436,111 @@ function toggleTheme() {
 }
 
 
-const GOVINDA_PROFILE_KEY = 'tba_govinda_profiles_v1';
-function getGovindaProfiles() {
-  try { const all = JSON.parse(localStorage.getItem(GOVINDA_PROFILE_KEY) || '{}'); return Array.isArray(all[currentUser?.authId]) ? all[currentUser.authId] : []; }
-  catch { return []; }
+const GOVINDA_PROFILE_KEY = 'tba_govinda_profiles_v2';
+let govindaProfilesCache = null;
+let govindaVaultKey = null;
+const GOVINDA_PBKDF2_ITERATIONS = 310000;
+function govindaVaultStorageKey() { return GOVINDA_PROFILE_KEY + ':' + (currentUser?.authId || ''); }
+function bytesToBase64(bytes) { return btoa(String.fromCharCode(...new Uint8Array(bytes))); }
+function base64ToBytes(value) { return Uint8Array.from(atob(value), c => c.charCodeAt(0)); }
+async function deriveGovindaVaultKey(password, salt) {
+  const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:GOVINDA_PBKDF2_ITERATIONS,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
-function setGovindaProfiles(profiles) {
-  if (!currentUser?.authId) return;
-  const all = JSON.parse(localStorage.getItem(GOVINDA_PROFILE_KEY) || '{}');
-  all[currentUser.authId] = profiles;
-  localStorage.setItem(GOVINDA_PROFILE_KEY, JSON.stringify(all));
+async function persistGovindaVault() {
+  if (!govindaVaultKey || !Array.isArray(govindaProfilesCache)) throw new Error('Unlock the profile vault first.');
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const plain = new TextEncoder().encode(JSON.stringify(govindaProfilesCache));
+  const cipher = await crypto.subtle.encrypt({name:'AES-GCM',iv},govindaVaultKey,plain);
+  const old = JSON.parse(localStorage.getItem(govindaVaultStorageKey()) || 'null');
+  const salt = old?.salt ? base64ToBytes(old.salt) : crypto.getRandomValues(new Uint8Array(16));
+  localStorage.setItem(govindaVaultStorageKey(), JSON.stringify({version:2,kdf:'PBKDF2-SHA256',iterations:GOVINDA_PBKDF2_ITERATIONS,salt:bytesToBase64(salt),iv:bytesToBase64(iv),ciphertext:bytesToBase64(cipher)}));
 }
-function renderGovindaProfiles() {
-  const profiles = getGovindaProfiles(), list = document.getElementById('govinda-profile-list'), count = document.getElementById('govinda-profile-count');
-  if (!list || !count) return;
-  count.textContent = profiles.length + (profiles.length === 1 ? ' profile' : ' profiles');
-  list.innerHTML = profiles.length ? profiles.map(p => '<div class="card govinda-profile-card"><div><strong>' + escapeHtml(p.name) + '</strong><div class="sub-muted">' + escapeHtml(p.age) + ' years • ' + escapeHtml(p.gender) + ' • ' + escapeHtml(p.idType) + '</div></div><button type="button" class="btn btn-danger-outline btn-sm" onclick="deleteGovindaProfile(\'' + p.id + '\')">Delete</button></div>').join('') : '<div class="card empty-state-card">No reusable profiles saved on this device.</div>';
+async function unlockGovindaVault() {
+  const input = document.getElementById('gp-vault-password');
+  const password = input?.value || '';
+  if (password.length < 12) { showToast('Use a vault password with at least 12 characters.'); return; }
+  const keyName = govindaVaultStorageKey();
+  const stored = JSON.parse(localStorage.getItem(keyName) || 'null');
+  try {
+    if (stored?.version === 2) {
+      const salt = base64ToBytes(stored.salt);
+      const key = await deriveGovindaVaultKey(password,salt);
+      const plain = await crypto.subtle.decrypt({name:'AES-GCM',iv:base64ToBytes(stored.iv)},key,base64ToBytes(stored.ciphertext));
+      govindaProfilesCache = JSON.parse(new TextDecoder().decode(plain));
+      govindaVaultKey = key;
+      document.getElementById('gp-vault-status').textContent = 'Unlocked';
+      showToast('Encrypted pilgrim profile vault unlocked.');
+    } else {
+      if (stored) throw new Error('Unsupported vault version.');
+      govindaProfilesCache = [];
+      const initialSalt = crypto.getRandomValues(new Uint8Array(16));
+      govindaVaultKey = await deriveGovindaVaultKey(password,initialSalt);
+      localStorage.setItem(keyName, JSON.stringify({version:2,kdf:'PBKDF2-SHA256',iterations:GOVINDA_PBKDF2_ITERATIONS,salt:bytesToBase64(initialSalt)}));
+      await persistGovindaVault();
+      document.getElementById('gp-vault-status').textContent = 'Created and unlocked';
+      showToast('Encrypted profile vault created on this device.');
+    }
+    renderGovindaProfiles();
+    renderPilgrimCards();
+  } catch (error) {
+    govindaProfilesCache = null; govindaVaultKey = null;
+    document.getElementById('gp-vault-status').textContent = 'Locked';
+    showToast('Could not unlock vault. Check the password.');
+  }
 }
-function saveGovindaProfile() {
+function lockGovindaVault() {
+  govindaProfilesCache = null;
+  govindaVaultKey = null;
+  const input = document.getElementById('gp-vault-password');
+  if (input) input.value = '';
+  const status = document.getElementById('gp-vault-status');
+  if (status) status.textContent = 'Locked';
+  renderGovindaProfiles();
+  renderPilgrimCards();
+}
+function getGovindaProfiles() { return Array.isArray(govindaProfilesCache) ? govindaProfilesCache : []; }
+async function saveGovindaProfile() {
+  if (!govindaVaultKey) { showToast('Create or unlock the encrypted profile vault first.'); return; }
   const name = document.getElementById('gp-name').value.trim(), age = Number(document.getElementById('gp-age').value);
   const gender = document.getElementById('gp-gender').value, idType = document.getElementById('gp-id-type').value;
-  if (name.length < 2 || !Number.isInteger(age) || age < 1 || age > 120) { showToast('Enter a valid name and age to save this profile.'); return; }
+  const idNumber = document.getElementById('gp-id-number').value.replace(/\s/g,'');
+  if (name.length < 2 || !Number.isInteger(age) || age < 1 || age > 120) { showToast('Enter a valid name and age.'); return; }
+  if (idType === 'Aadhaar Card' && !validateAadhaarChecksum(idNumber)) { showToast('Enter a valid 12-digit Aadhaar number.'); return; }
+  if (idType !== 'Aadhaar Card' && idNumber.length < 5) { showToast('Enter a valid ID number.'); return; }
   const profiles = getGovindaProfiles();
   if (profiles.some(p => p.name.toLowerCase() === name.toLowerCase() && Number(p.age) === age)) { showToast('A profile with this name and age already exists.'); return; }
-  profiles.push({ id: crypto.randomUUID(), name, age, gender, idType, createdAt: new Date().toISOString() });
-  setGovindaProfiles(profiles);
-  document.getElementById('gp-name').value = ''; document.getElementById('gp-age').value = '';
-  renderGovindaProfiles(); showToast('Reusable profile saved on this device only.');
+  profiles.push({id:crypto.randomUUID(),name,age,gender,idType,idNumber,createdAt:new Date().toISOString()});
+  try { await persistGovindaVault(); } catch { profiles.pop(); showToast('Could not securely save this profile.'); return; }
+  document.getElementById('gp-name').value=''; document.getElementById('gp-age').value=''; document.getElementById('gp-id-number').value='';
+  renderGovindaProfiles(); renderPilgrimCards(); showToast('Encrypted reusable profile saved on this device.');
 }
-function deleteGovindaProfile(id) {
-  if (!window.confirm('Delete this reusable profile from this browser?')) return;
-  setGovindaProfiles(getGovindaProfiles().filter(p => p.id !== id)); renderGovindaProfiles();
+function renderGovindaProfiles() {
+  const profiles=getGovindaProfiles(),list=document.getElementById('govinda-profile-list'),count=document.getElementById('govinda-profile-count');
+  if(!list||!count)return;
+  count.textContent=profiles.length+(profiles.length===1?' profile':' profiles');
+  list.innerHTML=govindaVaultKey ? (profiles.length?profiles.map(p=>'<div class="card govinda-profile-card"><div><strong>'+escapeHtml(p.name)+'</strong><div class="sub-muted">'+escapeHtml(p.age)+' years • '+escapeHtml(p.gender)+' • '+escapeHtml(p.idType)+' • ID ending '+escapeHtml(String(p.idNumber).slice(-4))+'</div></div><button type="button" class="btn btn-danger-outline btn-sm" onclick="deleteGovindaProfile(\''+p.id+'\')">Delete</button></div>').join(''):'<div class="card empty-state-card">No reusable profiles saved in this encrypted vault.</div>'):'<div class="card empty-state-card">Unlock the encrypted vault to view saved profiles.</div>';
 }
-function saveWizardPilgrimAsGovindaProfile(index) {
-  const p = wizardPilgrims[index];
-  if (!p || !p.name?.trim() || !Number.isInteger(Number(p.age)) || Number(p.age) < 1 || Number(p.age) > 120) {
-    showToast('Enter a valid pilgrim name and age first.');
-    return;
-  }
-  const profiles = getGovindaProfiles();
-  if (profiles.some(x => x.name.toLowerCase() === p.name.trim().toLowerCase() && Number(x.age) === Number(p.age))) {
-    showToast('This pilgrim already exists in reusable profiles.');
-    return;
-  }
-  profiles.push({ id: crypto.randomUUID(), name: p.name.trim(), age: Number(p.age), gender: p.gender, idType: p.idType, createdAt: new Date().toISOString() });
-  setGovindaProfiles(profiles);
-  showToast('Reusable profile saved locally. Full ID number was not saved.');
+async function deleteGovindaProfile(id) {
+  if(!govindaVaultKey||!window.confirm('Delete this reusable profile from the encrypted vault?'))return;
+  const before=govindaProfilesCache; govindaProfilesCache=before.filter(p=>p.id!==id);
+  try{await persistGovindaVault();renderGovindaProfiles();renderPilgrimCards();}catch{govindaProfilesCache=before;showToast('Could not update the encrypted vault.');}
 }
-function applyGovindaProfile(index, profileId) {
-  const profile = getGovindaProfiles().find(p => p.id === profileId);
-  if (!profile || !wizardPilgrims[index]) return;
-  wizardPilgrims[index] = { ...wizardPilgrims[index], name: profile.name, age: String(profile.age), gender: profile.gender, idType: profile.idType, idNumber: '' };
-  renderPilgrimCards(); showToast('Profile details applied. Enter the full ID number again for this booking.');
+async function saveWizardPilgrimAsGovindaProfile(index) {
+  if(!govindaVaultKey){showToast('Unlock the encrypted profile vault first.');return;}
+  const p=wizardPilgrims[index];
+  if(!p||!p.name?.trim()||!Number.isInteger(Number(p.age))||Number(p.age)<1||Number(p.age)>120){showToast('Enter a valid pilgrim name and age first.');return;}
+  if(p.idType==='Aadhaar Card'&&!validateAadhaarChecksum(p.idNumber)){showToast('Enter a valid Aadhaar number before saving.');return;}
+  const profiles=getGovindaProfiles();
+  if(profiles.some(x=>x.name.toLowerCase()===p.name.trim().toLowerCase()&&Number(x.age)===Number(p.age))){showToast('This pilgrim already exists in reusable profiles.');return;}
+  profiles.push({id:crypto.randomUUID(),name:p.name.trim(),age:Number(p.age),gender:p.gender,idType:p.idType,idNumber:p.idNumber,createdAt:new Date().toISOString()});
+  try{await persistGovindaVault();showToast('Pilgrim saved in encrypted reusable profiles.');}catch{profiles.pop();showToast('Could not securely save this profile.');}
+}
+function applyGovindaProfile(index,profileId){
+  const profile=getGovindaProfiles().find(p=>p.id===profileId);
+  if(!profile||!wizardPilgrims[index])return;
+  wizardPilgrims[index]={...wizardPilgrims[index],name:profile.name,age:String(profile.age),gender:profile.gender,idType:profile.idType,idNumber:profile.idNumber};
+  renderPilgrimCards();showToast('Saved profile applied. Review the ID number before continuing.');
 }
 
 const PAGE_TITLES = {
@@ -654,7 +707,7 @@ function renderPilgrimCards() {
           <option value="">Choose saved profile</option>
           ${getGovindaProfiles().map(profile => '<option value="' + profile.id + '">' + escapeHtml(profile.name) + ' — ' + escapeHtml(profile.age) + '</option>').join('')}
         </select>
-        <div class="field-hint">Profiles are stored locally. Full ID numbers are not saved.</div>
+        <div class="field-hint">Profiles are stored locally. Full ID numbers are available only after unlocking the encrypted local vault.</div>
       </div>
       <div class="pilgrim-card-header">
         <div class="pilgrim-badge-title">
