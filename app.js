@@ -214,6 +214,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   // User accounts are created/updated through the protected Supabase Edge Function.
   document.getElementById('user-account-form').addEventListener('submit', handleAdminUserSave);
 
+  // Update the local IST countdown each second; this does not poll or scrape TTD.
+  updateQuotaCountdown();
+  window.setInterval(updateQuotaCountdown, 1000);
+
   // Booking preparation is user-initiated; this app does not auto-submit to TTD.
 });
 
@@ -571,6 +575,22 @@ function navigateTo(pageKey) {
 // ============================================================
 // UI SYNC (PROFILE, QUOTA, QUEUE, ADMIN)
 // ============================================================
+function updateQuotaCountdown() {
+  const timeText = String(quotaState.opensAt || '09:00:00');
+  const match = timeText.match(/^(\\d{1,2}):(\\d{2})(?::(\\d{2}))?$/);
+  if (!match) { ['dash','q'].forEach(p => { const el=document.getElementById(p+'-opens-in'); if(el)el.textContent='Set valid time'; }); return; }
+  const hour=Number(match[1]), minute=Number(match[2]), second=Number(match[3] || 0);
+  if(hour>23||minute>59||second>59)return;
+  const now=Date.now(), indiaNow=new Date(now+330*60*1000);
+  let targetUtc=Date.UTC(indiaNow.getUTCFullYear(),indiaNow.getUTCMonth(),indiaNow.getUTCDate(),hour,minute,second)-330*60*1000;
+  if(targetUtc<=now)targetUtc+=24*60*60*1000;
+  const remaining=Math.max(0,Math.floor((targetUtc-now)/1000));
+  const hh=String(Math.floor(remaining/3600)).padStart(2,'0'), mm=String(Math.floor((remaining%3600)/60)).padStart(2,'0'), ss=String(remaining%60).padStart(2,'0');
+  const label=quotaState.status==='open'?'OPEN (manual status)':hh+':'+mm+':'+ss;
+  ['dash','q'].forEach(p=>{const el=document.getElementById(p+'-opens-in');if(el)el.textContent=label;});
+  const top=document.getElementById('topbar-timer'); if(top)top.textContent=quotaState.status==='open'?'OPEN':hh+':'+mm+':'+ss;
+}
+
 function syncUI() {
   if (!currentUser) return;
 
@@ -617,13 +637,20 @@ function syncUI() {
       badge.textContent = '🕒 Quota closed';
     }
     document.getElementById(`${prefix}-opens-at`).textContent = quotaState.opensAt;
-    document.getElementById(`${prefix}-opens-in`).textContent = quotaState.opensIn;
+    document.getElementById(`${prefix}-opens-in`).textContent = '--:--:--';
     document.getElementById(`${prefix}-slot-time`).textContent = quotaState.slotTime;
     document.getElementById(`${prefix}-pending`).textContent = pendingCount;
-    // TTD does not provide a connected live feed; never display manually entered counters as real results.
+    // TTD has no connected authorized live feed; external metrics remain unavailable.
     document.getElementById(`${prefix}-success`).textContent = '—';
     document.getElementById(`${prefix}-failed`).textContent = '—';
-    document.getElementById(`${prefix}-released`).textContent = '—';
+    document.getElementById(`${prefix}-released`).textContent = 'Not connected';
+    const watching = bookingQueue.filter(b => b.bookingMode === 'auto_fire' && ['pending','awaiting_portal'].includes(b.status)).length;
+    const booked = bookingQueue.filter(b => b.status === 'verified').length;
+    const failed = bookingQueue.filter(b => b.status === 'failed').length;
+    const watchEl=document.getElementById(`${prefix}-watching`), bookedEl=document.getElementById(`${prefix}-booked`), failedEl=document.getElementById(`${prefix}-failed-bookings`);
+    if(watchEl)watchEl.textContent=watching;
+    if(bookedEl)bookedEl.textContent=booked;
+    if(failedEl)failedEl.textContent=failed;
   });
 
   // Sync Admin inputs
@@ -636,6 +663,7 @@ function syncUI() {
   document.getElementById('adm-failed').value = quotaState.failed;
   document.getElementById('adm-released').value = quotaState.released;
 
+  updateQuotaCountdown();
   renderQueueList();
   renderDonations();
   renderAdminUsers();
