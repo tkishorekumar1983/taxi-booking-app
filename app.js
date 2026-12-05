@@ -577,7 +577,7 @@ function navigateTo(pageKey) {
 // ============================================================
 function updateQuotaCountdown() {
   const timeText = String(quotaState.opensAt || '09:00:00');
-  const match = timeText.match(/^(\\d{1,2}):(\\d{2})(?::(\\d{2}))?$/);
+  const match = timeText.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
   if (!match) { ['dash','q'].forEach(p => { const el=document.getElementById(p+'-opens-in'); if(el)el.textContent='Set valid time'; }); return; }
   const hour=Number(match[1]), minute=Number(match[2]), second=Number(match[3] || 0);
   if(hour>23||minute>59||second>59)return;
