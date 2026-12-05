@@ -470,6 +470,8 @@ async function unlockGovindaVault() {
       govindaProfilesCache = JSON.parse(new TextDecoder().decode(plain));
       govindaVaultKey = key;
       document.getElementById('gp-vault-status').textContent = 'Unlocked';
+      const saveToggle = document.getElementById('review-save-govinda');
+      if (saveToggle) { saveToggle.disabled = false; saveToggle.checked = true; }
       showToast('Encrypted pilgrim profile vault unlocked.');
     } else {
       if (stored) throw new Error('Unsupported vault version.');
@@ -479,6 +481,8 @@ async function unlockGovindaVault() {
       localStorage.setItem(keyName, JSON.stringify({version:2,kdf:'PBKDF2-SHA256',iterations:GOVINDA_PBKDF2_ITERATIONS,salt:bytesToBase64(initialSalt)}));
       await persistGovindaVault();
       document.getElementById('gp-vault-status').textContent = 'Created and unlocked';
+      const saveToggle = document.getElementById('review-save-govinda');
+      if (saveToggle) { saveToggle.disabled = false; saveToggle.checked = true; }
       showToast('Encrypted profile vault created on this device.');
     }
     renderGovindaProfiles();
@@ -496,6 +500,8 @@ function lockGovindaVault() {
   if (input) input.value = '';
   const status = document.getElementById('gp-vault-status');
   if (status) status.textContent = 'Locked';
+  const saveToggle = document.getElementById('review-save-govinda');
+  if (saveToggle) { saveToggle.checked = false; saveToggle.disabled = true; }
   renderGovindaProfiles();
   renderPilgrimCards();
 }
@@ -526,15 +532,17 @@ async function deleteGovindaProfile(id) {
   const before=govindaProfilesCache; govindaProfilesCache=before.filter(p=>p.id!==id);
   try{await persistGovindaVault();renderGovindaProfiles();renderPilgrimCards();}catch{govindaProfilesCache=before;showToast('Could not update the encrypted vault.');}
 }
-async function saveWizardPilgrimAsGovindaProfile(index) {
-  if(!govindaVaultKey){showToast('Unlock the encrypted profile vault first.');return;}
-  const p=wizardPilgrims[index];
-  if(!p||!p.name?.trim()||!Number.isInteger(Number(p.age))||Number(p.age)<1||Number(p.age)>120){showToast('Enter a valid pilgrim name and age first.');return;}
-  if(p.idType==='Aadhaar Card'&&!validateAadhaarChecksum(p.idNumber)){showToast('Enter a valid Aadhaar number before saving.');return;}
-  const profiles=getGovindaProfiles();
-  if(profiles.some(x=>x.name.toLowerCase()===p.name.trim().toLowerCase()&&Number(x.age)===Number(p.age))){showToast('This pilgrim already exists in reusable profiles.');return;}
-  profiles.push({id:crypto.randomUUID(),name:p.name.trim(),age:Number(p.age),gender:p.gender,idType:p.idType,idNumber:p.idNumber,createdAt:new Date().toISOString()});
-  try{await persistGovindaVault();showToast('Pilgrim saved in encrypted reusable profiles.');}catch{profiles.pop();showToast('Could not securely save this profile.');}
+async function saveWizardPilgrimsToGovindaVault() {
+  if (!govindaVaultKey) throw new Error('Unlock the encrypted profile vault before saving reusable pilgrims.');
+  const before = JSON.stringify(govindaProfilesCache);
+  const profiles = getGovindaProfiles();
+  for (const p of wizardPilgrims) {
+    const existing = profiles.find(x => x.name.toLowerCase() === p.name.trim().toLowerCase() && Number(x.age) === Number(p.age));
+    const record = { id: existing?.id || crypto.randomUUID(), name:p.name.trim(), age:Number(p.age), gender:p.gender, idType:p.idType, idNumber:p.idNumber, updatedAt:new Date().toISOString() };
+    if (existing) Object.assign(existing, record); else profiles.push(record);
+  }
+  try { await persistGovindaVault(); }
+  catch (error) { govindaProfilesCache = JSON.parse(before); throw error; }
 }
 function applyGovindaProfile(index,profileId){
   const profile=getGovindaProfiles().find(p=>p.id===profileId);
@@ -547,7 +555,6 @@ const PAGE_TITLES = {
   'dashboard': 'Dashboard',
   'queue': 'Queue',
   'add-booking': 'Add booking',
-  'govinda-profiles': 'Govinda Profiles',
   'donation': 'Donation',
   'profile': 'Profile',
   'admin': 'Admin Control'
@@ -564,7 +571,6 @@ function navigateTo(pageKey) {
   });
 
   document.getElementById('page-title').textContent = PAGE_TITLES[pageKey] || 'Dashboard';
-  if (pageKey === 'govinda-profiles') renderGovindaProfiles();
   syncUI();
 }
 
@@ -752,7 +758,6 @@ function renderPilgrimCards() {
         <input type="text" id="p-id-${idx}" value="${escapeHtml(p.idNumber)}" placeholder="${p.idType === 'Aadhaar Card' ? '12-digit Aadhaar number' : 'Enter ID number'}" oninput="updatePilgrimField(${idx}, 'idNumber', this.value)" />
         <div id="p-id-err-${idx}" class="field-error hidden">Invalid Aadhaar Card number</div>
       </div>
-      <button type="button" class="btn btn-outline btn-sm" style="margin-top:12px;" onclick="saveWizardPilgrimAsGovindaProfile(${idx})">Save details as reusable profile</button>
     `;
     container.appendChild(card);
   });
@@ -874,6 +879,10 @@ async function submitBookingToQueue() {
   const darshanFee = wizardPilgrims.length * 500;
   const selectedBookingMode = document.getElementById('bk-mode')?.value || 'manual';
   const fireAt = document.getElementById('bk-arm-at')?.value || '';
+  if (document.getElementById('review-save-govinda')?.checked && !govindaVaultKey) {
+    showToast('Unlock the encrypted profile vault in the Pilgrims step, or untick profile saving.');
+    return;
+  }
   if (selectedBookingMode === 'auto_fire') {
     const fireDate = fireAt ? new Date(fireAt) : null;
     if (!fireDate || Number.isNaN(fireDate.getTime()) || fireDate.getTime() <= Date.now()) {
@@ -920,6 +929,16 @@ async function submitBookingToQueue() {
     return;
   }
 
+  if (document.getElementById('review-save-govinda')?.checked) {
+    try { await saveWizardPilgrimsToGovindaVault(); }
+    catch (error) {
+      await supabaseClient.from('booking_pilgrims').delete().eq('booking_id', saved.id);
+      await supabaseClient.from('bookings').delete().eq('id', saved.id);
+      showToast('Could not save reusable profiles securely. Booking was not retained.');
+      return;
+    }
+  }
+
   if (selectedBookingMode === 'auto_fire') {
     saveAutoFireSchedule(saved.id, new Date(fireAt).toISOString());
   }
@@ -935,6 +954,8 @@ function resetBookingWizard() {
   document.getElementById('bk-label').value = '';
   document.getElementById('bk-amount').value = '';
   document.getElementById('bk-arm-at').value = '';
+  const saveProfiles = document.getElementById('review-save-govinda');
+  if (saveProfiles) saveProfiles.checked = true;
   document.getElementById('bk-mode').value = 'manual';
   toggleAutoFireReminder();
   wizardPilgrims = [{ name: '', age: '', gender: 'Male', idType: 'Aadhaar Card', idNumber: '' }];
