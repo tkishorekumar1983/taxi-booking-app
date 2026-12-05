@@ -33,3 +33,13 @@ The new SQL migration must be applied to Supabase before booking, customer, and 
 
 ## Validation still required
 Test with two separate user accounts to confirm RLS isolation, test personal and agency bookings, verify the migration is applied, and check the mobile layout before production deployment.
+
+
+## Govinda Autofill (Free) preparation
+- The Govinda Profiles workspace keeps reusable pilgrim metadata in browser local storage, scoped by the signed-in app account on that device.
+- Saved metadata includes name, age, gender and ID proof type only. Full ID numbers are not saved in this profile library and are not sent to Supabase; enter them directly in the extension when managing its own profiles.
+- Booking-specific preparation remains available in the booking wizard and queue. A saved local profile can prefill name, age, gender and ID type into a booking; the full ID number must be entered again for that booking.
+- The app does not import, decrypt, edit, or write the extension's encrypted backup/vault. The provided backup format is encrypted and no documented individual-profile import API was established.
+- To use the extension, open it from Chrome, add/update profiles using its own UI, select the matching family/group and press "Fill this page" on the TTD pilgrim page. Review details and complete CAPTCHA, Continue, submission and payment manually.
+- Browser-local profile metadata is not encrypted by this app. Use this feature only on a trusted, access-controlled device; deleting browser site data removes these local profiles. Do not save highly sensitive data in profile notes (none are collected).
+- This integration is a guided manual handoff, not direct extension-to-app synchronization. Direct synchronization requires a documented extension API or vendor-supported integration.
