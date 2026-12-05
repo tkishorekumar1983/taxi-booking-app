@@ -526,15 +526,17 @@ async function deleteGovindaProfile(id) {
   const before=govindaProfilesCache; govindaProfilesCache=before.filter(p=>p.id!==id);
   try{await persistGovindaVault();renderGovindaProfiles();renderPilgrimCards();}catch{govindaProfilesCache=before;showToast('Could not update the encrypted vault.');}
 }
-async function saveWizardPilgrimAsGovindaProfile(index) {
-  if(!govindaVaultKey){showToast('Unlock the encrypted profile vault first.');return;}
-  const p=wizardPilgrims[index];
-  if(!p||!p.name?.trim()||!Number.isInteger(Number(p.age))||Number(p.age)<1||Number(p.age)>120){showToast('Enter a valid pilgrim name and age first.');return;}
-  if(p.idType==='Aadhaar Card'&&!validateAadhaarChecksum(p.idNumber)){showToast('Enter a valid Aadhaar number before saving.');return;}
-  const profiles=getGovindaProfiles();
-  if(profiles.some(x=>x.name.toLowerCase()===p.name.trim().toLowerCase()&&Number(x.age)===Number(p.age))){showToast('This pilgrim already exists in reusable profiles.');return;}
-  profiles.push({id:crypto.randomUUID(),name:p.name.trim(),age:Number(p.age),gender:p.gender,idType:p.idType,idNumber:p.idNumber,createdAt:new Date().toISOString()});
-  try{await persistGovindaVault();showToast('Pilgrim saved in encrypted reusable profiles.');}catch{profiles.pop();showToast('Could not securely save this profile.');}
+async function saveWizardPilgrimsToGovindaVault() {
+  if (!govindaVaultKey) throw new Error('Unlock the encrypted profile vault before saving reusable pilgrims.');
+  const before = JSON.stringify(govindaProfilesCache);
+  const profiles = getGovindaProfiles();
+  for (const p of wizardPilgrims) {
+    const existing = profiles.find(x => x.name.toLowerCase() === p.name.trim().toLowerCase() && Number(x.age) === Number(p.age));
+    const record = { id: existing?.id || crypto.randomUUID(), name:p.name.trim(), age:Number(p.age), gender:p.gender, idType:p.idType, idNumber:p.idNumber, updatedAt:new Date().toISOString() };
+    if (existing) Object.assign(existing, record); else profiles.push(record);
+  }
+  try { await persistGovindaVault(); }
+  catch (error) { govindaProfilesCache = JSON.parse(before); throw error; }
 }
 function applyGovindaProfile(index,profileId){
   const profile=getGovindaProfiles().find(p=>p.id===profileId);
@@ -547,7 +549,6 @@ const PAGE_TITLES = {
   'dashboard': 'Dashboard',
   'queue': 'Queue',
   'add-booking': 'Add booking',
-  'govinda-profiles': 'Govinda Profiles',
   'donation': 'Donation',
   'profile': 'Profile',
   'admin': 'Admin Control'
@@ -564,7 +565,6 @@ function navigateTo(pageKey) {
   });
 
   document.getElementById('page-title').textContent = PAGE_TITLES[pageKey] || 'Dashboard';
-  if (pageKey === 'govinda-profiles') renderGovindaProfiles();
   syncUI();
 }
 
@@ -920,6 +920,22 @@ async function submitBookingToQueue() {
     return;
   }
 
+  if (document.getElementById('review-save-govinda')?.checked) {
+    if (!govindaVaultKey) {
+      await supabaseClient.from('booking_pilgrims').delete().eq('booking_id', saved.id);
+      await supabaseClient.from('bookings').delete().eq('id', saved.id);
+      showToast('Unlock the encrypted profile vault or untick “Save these pilgrims” before confirming.');
+      return;
+    }
+    try { await saveWizardPilgrimsToGovindaVault(); }
+    catch (error) {
+      await supabaseClient.from('booking_pilgrims').delete().eq('booking_id', saved.id);
+      await supabaseClient.from('bookings').delete().eq('id', saved.id);
+      showToast('Could not save reusable profiles securely. Booking was not retained.');
+      return;
+    }
+  }
+
   if (selectedBookingMode === 'auto_fire') {
     saveAutoFireSchedule(saved.id, new Date(fireAt).toISOString());
   }
@@ -935,6 +951,8 @@ function resetBookingWizard() {
   document.getElementById('bk-label').value = '';
   document.getElementById('bk-amount').value = '';
   document.getElementById('bk-arm-at').value = '';
+  const saveProfiles = document.getElementById('review-save-govinda');
+  if (saveProfiles) saveProfiles.checked = true;
   document.getElementById('bk-mode').value = 'manual';
   toggleAutoFireReminder();
   wizardPilgrims = [{ name: '', age: '', gender: 'Male', idType: 'Aadhaar Card', idNumber: '' }];
