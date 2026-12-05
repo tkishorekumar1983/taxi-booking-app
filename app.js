@@ -474,8 +474,9 @@ async function unlockGovindaVault() {
     } else {
       if (stored) throw new Error('Unsupported vault version.');
       govindaProfilesCache = [];
-      govindaVaultKey = await deriveGovindaVaultKey(password,crypto.getRandomValues(new Uint8Array(16)));
-      // persist creates the initial encrypted vault with a fresh salt
+      const initialSalt = crypto.getRandomValues(new Uint8Array(16));
+      govindaVaultKey = await deriveGovindaVaultKey(password,initialSalt);
+      localStorage.setItem(keyName, JSON.stringify({version:2,kdf:'PBKDF2-SHA256',iterations:GOVINDA_PBKDF2_ITERATIONS,salt:bytesToBase64(initialSalt)}));
       await persistGovindaVault();
       document.getElementById('gp-vault-status').textContent = 'Created and unlocked';
       showToast('Encrypted profile vault created on this device.');
@@ -487,6 +488,16 @@ async function unlockGovindaVault() {
     document.getElementById('gp-vault-status').textContent = 'Locked';
     showToast('Could not unlock vault. Check the password.');
   }
+}
+function lockGovindaVault() {
+  govindaProfilesCache = null;
+  govindaVaultKey = null;
+  const input = document.getElementById('gp-vault-password');
+  if (input) input.value = '';
+  const status = document.getElementById('gp-vault-status');
+  if (status) status.textContent = 'Locked';
+  renderGovindaProfiles();
+  renderPilgrimCards();
 }
 function getGovindaProfiles() { return Array.isArray(govindaProfilesCache) ? govindaProfilesCache : []; }
 async function saveGovindaProfile() {
