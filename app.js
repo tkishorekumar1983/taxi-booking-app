@@ -435,10 +435,66 @@ function toggleTheme() {
   applySavedTheme();
 }
 
+
+const GOVINDA_PROFILE_KEY = 'tba_govinda_profiles_v1';
+function getGovindaProfiles() {
+  try { const all = JSON.parse(localStorage.getItem(GOVINDA_PROFILE_KEY) || '{}'); return Array.isArray(all[currentUser?.authId]) ? all[currentUser.authId] : []; }
+  catch { return []; }
+}
+function setGovindaProfiles(profiles) {
+  if (!currentUser?.authId) return;
+  const all = JSON.parse(localStorage.getItem(GOVINDA_PROFILE_KEY) || '{}');
+  all[currentUser.authId] = profiles;
+  localStorage.setItem(GOVINDA_PROFILE_KEY, JSON.stringify(all));
+}
+function renderGovindaProfiles() {
+  const profiles = getGovindaProfiles(), list = document.getElementById('govinda-profile-list'), count = document.getElementById('govinda-profile-count');
+  if (!list || !count) return;
+  count.textContent = profiles.length + (profiles.length === 1 ? ' profile' : ' profiles');
+  list.innerHTML = profiles.length ? profiles.map(p => '<div class="card govinda-profile-card"><div><strong>' + escapeHtml(p.name) + '</strong><div class="sub-muted">' + escapeHtml(p.age) + ' years • ' + escapeHtml(p.gender) + ' • ' + escapeHtml(p.idType) + '</div></div><button type="button" class="btn btn-danger-outline btn-sm" onclick="deleteGovindaProfile(\'' + p.id + '\')">Delete</button></div>').join('') : '<div class="card empty-state-card">No reusable profiles saved on this device.</div>';
+}
+function saveGovindaProfile() {
+  const name = document.getElementById('gp-name').value.trim(), age = Number(document.getElementById('gp-age').value);
+  const gender = document.getElementById('gp-gender').value, idType = document.getElementById('gp-id-type').value;
+  if (name.length < 2 || !Number.isInteger(age) || age < 1 || age > 120) { showToast('Enter a valid name and age to save this profile.'); return; }
+  const profiles = getGovindaProfiles();
+  if (profiles.some(p => p.name.toLowerCase() === name.toLowerCase() && Number(p.age) === age)) { showToast('A profile with this name and age already exists.'); return; }
+  profiles.push({ id: crypto.randomUUID(), name, age, gender, idType, createdAt: new Date().toISOString() });
+  setGovindaProfiles(profiles);
+  document.getElementById('gp-name').value = ''; document.getElementById('gp-age').value = '';
+  renderGovindaProfiles(); showToast('Reusable profile saved on this device only.');
+}
+function deleteGovindaProfile(id) {
+  if (!window.confirm('Delete this reusable profile from this browser?')) return;
+  setGovindaProfiles(getGovindaProfiles().filter(p => p.id !== id)); renderGovindaProfiles();
+}
+function saveWizardPilgrimAsGovindaProfile(index) {
+  const p = wizardPilgrims[index];
+  if (!p || !p.name?.trim() || !Number.isInteger(Number(p.age)) || Number(p.age) < 1 || Number(p.age) > 120) {
+    showToast('Enter a valid pilgrim name and age first.');
+    return;
+  }
+  const profiles = getGovindaProfiles();
+  if (profiles.some(x => x.name.toLowerCase() === p.name.trim().toLowerCase() && Number(x.age) === Number(p.age))) {
+    showToast('This pilgrim already exists in reusable profiles.');
+    return;
+  }
+  profiles.push({ id: crypto.randomUUID(), name: p.name.trim(), age: Number(p.age), gender: p.gender, idType: p.idType, createdAt: new Date().toISOString() });
+  setGovindaProfiles(profiles);
+  showToast('Reusable profile saved locally. Full ID number was not saved.');
+}
+function applyGovindaProfile(index, profileId) {
+  const profile = getGovindaProfiles().find(p => p.id === profileId);
+  if (!profile || !wizardPilgrims[index]) return;
+  wizardPilgrims[index] = { ...wizardPilgrims[index], name: profile.name, age: String(profile.age), gender: profile.gender, idType: profile.idType, idNumber: '' };
+  renderPilgrimCards(); showToast('Profile details applied. Enter the full ID number again for this booking.');
+}
+
 const PAGE_TITLES = {
   'dashboard': 'Dashboard',
   'queue': 'Queue',
   'add-booking': 'Add booking',
+  'govinda-profiles': 'Govinda Profiles',
   'donation': 'Donation',
   'profile': 'Profile',
   'admin': 'Admin Control'
@@ -455,6 +511,7 @@ function navigateTo(pageKey) {
   });
 
   document.getElementById('page-title').textContent = PAGE_TITLES[pageKey] || 'Dashboard';
+  if (pageKey === 'govinda-profiles') renderGovindaProfiles();
   syncUI();
 }
 
@@ -591,6 +648,14 @@ function renderPilgrimCards() {
     card.id = `pilgrim-card-${idx}`;
 
     card.innerHTML = `
+      <div class="form-group">
+        <label for="p-saved-profile-${idx}">Use reusable profile (optional)</label>
+        <select id="p-saved-profile-${idx}" onchange="applyGovindaProfile(${idx}, this.value)">
+          <option value="">Choose saved profile</option>
+          ${getGovindaProfiles().map(profile => '<option value="' + profile.id + '">' + escapeHtml(profile.name) + ' — ' + escapeHtml(profile.age) + '</option>').join('')}
+        </select>
+        <div class="field-hint">Profiles are stored locally. Full ID numbers are not saved.</div>
+      </div>
       <div class="pilgrim-card-header">
         <div class="pilgrim-badge-title">
           <span class="p-num-circle">${idx + 1}</span>
@@ -634,6 +699,7 @@ function renderPilgrimCards() {
         <input type="text" id="p-id-${idx}" value="${escapeHtml(p.idNumber)}" placeholder="${p.idType === 'Aadhaar Card' ? '12-digit Aadhaar number' : 'Enter ID number'}" oninput="updatePilgrimField(${idx}, 'idNumber', this.value)" />
         <div id="p-id-err-${idx}" class="field-error hidden">Invalid Aadhaar Card number</div>
       </div>
+      <button type="button" class="btn btn-outline btn-sm" style="margin-top:12px;" onclick="saveWizardPilgrimAsGovindaProfile(${idx})">Save details as reusable profile</button>
     `;
     container.appendChild(card);
   });
@@ -1026,7 +1092,8 @@ function prepareTTDEntry(id) {
     '<div class="detail-row"><span>Darshan fee estimate</span><strong>₹' + fee.toLocaleString('en-IN') + '</strong></div>' +
     '<div class="detail-row"><span>Total estimate</span><strong>₹' + total.toLocaleString('en-IN') + '</strong></div>' +
     '<h4 style="margin-top:16px;">Pilgrim details</h4>' + rows +
-    '<p class="field-hint">Only the last four ID digits are stored. Enter the complete ID directly on TTD. This screen does not copy or inject data into TTD.</p>';
+    '<div class="card" style="margin-top:14px;"><strong>Govinda Autofill handoff</strong><ol class="govinda-steps"><li>Open TTD Govinda Autofill (Free) from Chrome Extensions.</li><li>Choose the matching Srivani Trust family/profile group.</li><li>Add or update the pilgrims in the extension profile manager if needed.</li><li>On the TTD pilgrim page, select matching profiles and press Fill this page.</li><li>Review all fields and complete CAPTCHA and submission manually.</li></ol></div>' +
+    '<p class="field-hint">Only the last four ID digits are stored by this app. Enter full ID directly in the extension when adding a profile. This app does not access the extension vault, transfer full IDs, solve CAPTCHA or submit TTD forms.</p>';
   modal.dataset.bookingId = id;
   modal.classList.remove('hidden');
 }

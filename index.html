@@ -88,6 +88,7 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
             <span>Add booking</span>
           </button>
+          <button class="nav-item" data-page="govinda-profiles"><span>👥</span><span>Govinda Profiles</span></button>
           <button class="nav-item" data-page="donation">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
             <span>Donation</span>
@@ -427,6 +428,34 @@
               <button type="button" class="btn btn-outline" onclick="goToStep(2)">Back</button>
               <button type="button" class="btn btn-success" onclick="submitBookingToQueue()">Add to queue</button>
             </div>
+          </div>
+        </section>
+
+        <section id="page-govinda-profiles" class="page-section hidden">
+          <div class="card form-card">
+            <h3>Reusable pilgrim profiles</h3>
+            <p class="field-hint">Saved only in this browser and on this device. Full ID numbers are never stored here.</p>
+            <div class="admin-grid">
+              <div class="form-group"><label for="gp-name">Full name (as per ID)</label><input id="gp-name" type="text" autocomplete="off" placeholder="Pilgrim full name" /></div>
+              <div class="form-group"><label for="gp-age">Age</label><input id="gp-age" type="number" min="1" max="120" placeholder="Age" /></div>
+              <div class="form-group"><label for="gp-gender">Gender</label><select id="gp-gender"><option>Male</option><option>Female</option><option>Transgender</option></select></div>
+              <div class="form-group"><label for="gp-id-type">ID proof type</label><select id="gp-id-type"><option>Aadhaar Card</option><option>Passport</option><option>Voter ID</option></select></div>
+            </div>
+            <p class="field-hint">The profile library stores identity metadata only. Enter the complete ID number again in each booking when needed; it is not saved to this library or Supabase.</p>
+            <div class="form-actions-row"><button type="button" class="btn btn-primary" onclick="saveGovindaProfile()">Save reusable profile</button></div>
+          </div>
+          <div class="section-header-row"><h3>Saved profiles on this device</h3><span id="govinda-profile-count" class="sub-muted">0 profiles</span></div>
+          <div id="govinda-profile-list"><div class="card empty-state-card">No reusable profiles saved on this device.</div></div>
+          <div class="card form-card">
+            <h3>TTD Govinda Autofill (Free) handoff</h3>
+            <ol class="govinda-steps">
+              <li>Open the extension from Chrome's Extensions menu.</li>
+              <li>Choose the matching booking type and family group.</li>
+              <li>Add or update pilgrim profiles in the extension itself.</li>
+              <li>On TTD's pilgrim page, select profiles and press <strong>Fill this page</strong>.</li>
+              <li>Review every field and complete CAPTCHA, Continue, submission and payment yourself.</li>
+            </ol>
+            <p class="field-hint">The encrypted backup is not a documented profile-import API. This app does not write to the extension vault or transfer profiles automatically.</p>
           </div>
         </section>
 
